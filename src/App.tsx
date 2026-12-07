@@ -7,6 +7,7 @@ import { CartDrawer } from './components/CartDrawer';
 import { AdminRoute, ProtectedRoute } from './components/ProtectedRoute';
 
 import { ProductsPage } from './pages/client/ProductsPage';
+import { ProductDetailPage } from './pages/client/ProductDetailPage';
 import { PromotionsPage } from './pages/client/PromotionsPage';
 import { AccountPage } from './pages/client/AccountPage';
 import { CheckoutPage } from './pages/client/CheckoutPage';
@@ -31,6 +32,7 @@ export function App() {
                 <Routes>
                   <Route path="/" element={<ProductsPage />} />
                   <Route path="/produtos" element={<ProductsPage />} />
+                  <Route path="/produto/:id" element={<ProductDetailPage />} />
                   <Route path="/promocoes" element={<PromotionsPage />} />
                   <Route path="/conta" element={<AccountPage />} />
 

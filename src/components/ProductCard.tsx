@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { ShoppingCart, Eye, Sparkles } from 'lucide-react';
 import { calcDiscountPercent, formatBRL, getEffectivePrice } from '../lib/format';
 import type { Product } from '../types/database';
@@ -5,10 +6,9 @@ import type { Product } from '../types/database';
 interface ProductCardProps {
   product: Product;
   onAddToCart: (product: Product) => void;
-  onViewDetails: (product: Product) => void;
 }
 
-export function ProductCard({ product, onAddToCart, onViewDetails }: ProductCardProps) {
+export function ProductCard({ product, onAddToCart }: ProductCardProps) {
   const effectivePrice = getEffectivePrice(
     product.sale_price,
     product.promo_price,
@@ -18,17 +18,18 @@ export function ProductCard({ product, onAddToCart, onViewDetails }: ProductCard
     ? calcDiscountPercent(product.sale_price, product.promo_price)
     : 0;
   const isOutOfStock = product.stock_status === 'out_of_stock';
+  const detailUrl = `/produto/${product.id}`;
 
   return (
     <div className="group bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md hover:border-indigo-200 transition-all flex flex-col">
-      <div
-        className="relative aspect-[4/3] bg-slate-100 overflow-hidden cursor-pointer"
-        onClick={() => onViewDetails(product)}
+      <Link
+        to={detailUrl}
+        className="relative aspect-[4/3] bg-white p-4 flex items-center justify-center border-b border-slate-100 overflow-hidden"
       >
         <img
           src={product.image_url}
           alt={product.title}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
           loading="lazy"
         />
 
@@ -59,19 +60,19 @@ export function ProductCard({ product, onAddToCart, onViewDetails }: ProductCard
             </span>
           </div>
         )}
-      </div>
+      </Link>
 
       <div className="p-4 flex-1 flex flex-col">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">
           {product.category}
         </span>
 
-        <h3
-          onClick={() => onViewDetails(product)}
-          className="mt-1 font-display font-bold text-slate-900 text-base leading-snug line-clamp-2 cursor-pointer hover:text-indigo-600 transition-colors"
+        <Link
+          to={detailUrl}
+          className="mt-1 font-display font-bold text-slate-900 text-base leading-snug line-clamp-2 hover:text-indigo-600 transition-colors"
         >
           {product.title}
-        </h3>
+        </Link>
 
         <p className="mt-1.5 text-xs text-slate-500 line-clamp-2 flex-1">
           {product.description}
@@ -87,15 +88,10 @@ export function ProductCard({ product, onAddToCart, onViewDetails }: ProductCard
             </div>
           )}
 
-          <div className="flex items-baseline justify-between gap-2 mt-0.5">
-            <div>
-              <span className="text-xl font-extrabold text-slate-900">
-                {formatBRL(effectivePrice)}
-              </span>
-              <span className="block text-[11px] text-slate-500">
-                ou em até 12x no cartão
-              </span>
-            </div>
+          <div className="mt-0.5">
+            <span className="text-xl font-extrabold text-slate-900">
+              {formatBRL(effectivePrice)}
+            </span>
           </div>
 
           <div className="mt-3 flex items-center gap-2">
@@ -107,13 +103,14 @@ export function ProductCard({ product, onAddToCart, onViewDetails }: ProductCard
               <ShoppingCart className="w-4 h-4" />
               {isOutOfStock ? 'Esgotado' : 'Comprar'}
             </button>
-            <button
-              onClick={() => onViewDetails(product)}
+            <Link
+              to={detailUrl}
               className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors"
-              aria-label="Ver detalhes"
+              aria-label="Ver página do produto"
+              title="Ver página do produto"
             >
               <Eye className="w-4 h-4" />
-            </button>
+            </Link>
           </div>
         </div>
       </div>

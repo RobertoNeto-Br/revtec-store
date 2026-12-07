@@ -13,6 +13,9 @@ import {
   Globe,
   Wand2,
   Link2,
+  Images,
+  X,
+  ArrowUpCircle,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { useAuth } from '../../contexts/AuthContext';
@@ -26,6 +29,7 @@ interface ProductFormState {
   description: string;
   category: string;
   image_url: string;
+  gallery_urls: string[];
   sale_price: string;
   is_promo: boolean;
   promo_price: string;
@@ -45,6 +49,7 @@ const emptyForm: ProductFormState = {
   description: '',
   category: 'Periféricos',
   image_url: '',
+  gallery_urls: [],
   sale_price: '',
   is_promo: false,
   promo_price: '',
@@ -79,6 +84,8 @@ export function AdminProductsPage() {
   const [form, setForm] = useState<ProductFormState>({ ...emptyForm });
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [extraImageUrl, setExtraImageUrl] = useState('');
   const [importUrl, setImportUrl] = useState('');
   const [desiredMargin, setDesiredMargin] = useState('35');
   const [importing, setImporting] = useState(false);
@@ -158,6 +165,73 @@ export function AdminProductsPage() {
     }
   };
 
+  const handleUploadGalleryImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    setUploadingGallery(true);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const ext = file.name.split('.').pop() || 'jpg';
+        const filePath = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('product-images')
+          .upload(filePath, file, { upsert: true });
+        if (uploadErr) throw uploadErr;
+        const { data: pubData } = supabase.storage.from('product-images').getPublicUrl(filePath);
+        uploadedUrls.push(pubData.publicUrl);
+      }
+
+      setForm((prev) => ({
+        ...prev,
+        gallery_urls: Array.from(new Set([...prev.gallery_urls, ...uploadedUrls])),
+      }));
+      showToast(`${uploadedUrls.length} foto(s) adicionada(s) à galeria!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro no upload das fotos.', 'error');
+    } finally {
+      setUploadingGallery(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleAddExtraImageUrl = () => {
+    const trimmed = extraImageUrl.trim();
+    if (!trimmed) return;
+    try {
+      new URL(trimmed);
+    } catch {
+      showToast('Informe uma URL de imagem válida.', 'error');
+      return;
+    }
+    setForm((prev) => ({
+      ...prev,
+      gallery_urls: Array.from(new Set([...prev.gallery_urls, trimmed])),
+    }));
+    setExtraImageUrl('');
+  };
+
+  const handleRemoveGalleryImage = (urlToRemove: string) => {
+    setForm((prev) => ({
+      ...prev,
+      gallery_urls: prev.gallery_urls.filter((u) => u !== urlToRemove),
+    }));
+  };
+
+  const handlePromoteGalleryImage = (urlToPromote: string) => {
+    setForm((prev) => {
+      const rest = prev.gallery_urls.filter((u) => u !== urlToPromote);
+      if (prev.image_url && prev.image_url !== urlToPromote) {
+        rest.unshift(prev.image_url);
+      }
+      return {
+        ...prev,
+        image_url: urlToPromote,
+        gallery_urls: Array.from(new Set(rest)),
+      };
+    });
+  };
+
   const openCreateForm = () => {
     setEditingId(null);
     setForm({ ...emptyForm });
@@ -175,6 +249,7 @@ export function AdminProductsPage() {
       description: product.description,
       category: product.category,
       image_url: product.image_url,
+      gallery_urls: product.gallery_urls ?? [],
       sale_price: String(product.sale_price),
       is_promo: product.is_promo,
       promo_price: product.promo_price ? String(product.promo_price) : '',
@@ -190,13 +265,31 @@ export function AdminProductsPage() {
     setShowForm(true);
   };
 
+  const roundUpWholePrice = (value: number): number => {
+    if (!Number.isFinite(value) || value <= 0) return 0;
+    if (value >= 100) return Math.ceil(value / 10) * 10;
+    if (value >= 20) return Math.ceil(value / 5) * 5;
+    return Math.ceil(value);
+  };
+
   const suggestSalePrice = (cost: number, marginStr: string): string => {
     const margin = Number(marginStr.replace(',', '.'));
     if (!Number.isFinite(cost) || cost <= 0) return '';
     const safeMargin = Number.isFinite(margin) && margin > 0 && margin < 95 ? margin : 35;
     const raw = cost / (1 - safeMargin / 100);
-    const rounded = Math.max(cost + 1, Math.floor(raw) + 0.9);
+    const rounded = roundUpWholePrice(Math.max(cost + 1, raw));
     return rounded.toFixed(2);
+  };
+
+  const handleRoundUpSalePrice = () => {
+    const current = Number(form.sale_price.replace(',', '.'));
+    const cost = Number(form.cost_price.replace(',', '.'));
+    const base = Number.isFinite(current) && current > 0 ? current : cost;
+    if (!Number.isFinite(base) || base <= 0) return;
+    setForm((prev) => ({
+      ...prev,
+      sale_price: roundUpWholePrice(base).toFixed(2),
+    }));
   };
 
   const handleImportFromUrl = async () => {
@@ -226,6 +319,10 @@ export function AdminProductsPage() {
         description: data?.description ? String(data.description) : prev.description,
         category: data?.category ? String(data.category) : prev.category,
         image_url: data?.image_url ? String(data.image_url) : prev.image_url,
+        gallery_urls:
+          Array.isArray(data?.gallery_urls) && data.gallery_urls.length > 0
+            ? (data.gallery_urls as string[])
+            : prev.gallery_urls,
         supplier_name: data?.supplier_name ? String(data.supplier_name) : prev.supplier_name,
         supplier_url: data?.supplier_url ? String(data.supplier_url) : cleanUrl,
         supplier_sku: data?.supplier_sku ? String(data.supplier_sku) : prev.supplier_sku,
@@ -284,6 +381,7 @@ export function AdminProductsPage() {
         description: form.description.trim(),
         category: form.category.trim() || 'Geral',
         image_url: form.image_url.trim(),
+        gallery_urls: form.gallery_urls,
         sale_price: salePrice,
         is_promo: form.is_promo,
         promo_price: promoPrice,
@@ -556,27 +654,113 @@ export function AdminProductsPage() {
                     <img
                       src={form.image_url}
                       alt="Pré-visualização"
-                      className="w-12 h-12 rounded-lg object-cover bg-slate-100 shrink-0"
+                      className="w-14 h-14 rounded-lg object-contain bg-white border border-slate-100 p-1 shrink-0"
                     />
                     <span className="text-[11px] text-slate-500 truncate">
-                      Pré-visualização da foto na vitrine
+                      Foto principal da vitrine
                     </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Galeria de Fotos Adicionais */}
+              <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                    <Images className="w-4 h-4 text-indigo-600" />
+                    Fotos Adicionais do Produto ({form.gallery_urls.length})
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold cursor-pointer">
+                    {uploadingGallery ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    Enviar Fotos
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleUploadGalleryImages}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={extraImageUrl}
+                    onChange={(e) => setExtraImageUrl(e.target.value)}
+                    placeholder="Ou cole a URL de outra foto (https://...)"
+                    className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddExtraImageUrl}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0"
+                  >
+                    + Adicionar
+                  </button>
+                </div>
+
+                {form.gallery_urls.length > 0 && (
+                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+                    {form.gallery_urls.map((imgUrl, idx) => (
+                      <div
+                        key={`${imgUrl}-${idx}`}
+                        className="relative group aspect-square rounded-lg border border-slate-200 bg-white p-1 flex items-center justify-center overflow-hidden"
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`Foto extra ${idx + 1}`}
+                          className="w-full h-full object-contain"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveGalleryImage(imgUrl)}
+                          className="absolute top-1 right-1 p-0.5 rounded-full bg-rose-600 text-white opacity-90 hover:opacity-100"
+                          title="Remover foto"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePromoteGalleryImage(imgUrl)}
+                          className="absolute bottom-1 left-1 right-1 py-0.5 rounded bg-slate-900/80 text-white text-[9px] font-semibold opacity-0 group-hover:opacity-100 transition-opacity"
+                          title="Definir como foto principal"
+                        >
+                          Principal
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Preço de Venda (R$) *
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Preço de Venda (R$) *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleRoundUpSalePrice}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
+                      title="Arredondar para valor inteiro acima"
+                    >
+                      <ArrowUpCircle className="w-3 h-3" />
+                      Arredondar
+                    </button>
+                  </div>
                   <input
                     type="number"
                     step="0.01"
                     required
                     value={form.sale_price}
                     onChange={(e) => setForm((p) => ({ ...p, sale_price: e.target.value }))}
-                    placeholder="299.90"
+                    placeholder="900.00"
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold"
                   />
                 </div>

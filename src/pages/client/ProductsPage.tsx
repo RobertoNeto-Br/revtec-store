@@ -6,7 +6,6 @@ import { getEffectivePrice } from '../../lib/format';
 import { useCart } from '../../contexts/CartContext';
 import { useToast } from '../../contexts/ToastContext';
 import { ProductCard } from '../../components/ProductCard';
-import { ProductDetailModal } from '../../components/ProductDetailModal';
 import type { Product } from '../../types/database';
 
 type SortOption = 'newest' | 'price_asc' | 'price_desc' | 'promo_first';
@@ -17,7 +16,6 @@ export function ProductsPage() {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todas');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   const { addItem, openCart } = useCart();
   const { showToast } = useToast();
@@ -188,17 +186,10 @@ export function ProductsPage() {
               key={product.id}
               product={product}
               onAddToCart={handleAdd}
-              onViewDetails={setSelectedProduct}
             />
           ))}
         </div>
       )}
-
-      <ProductDetailModal
-        product={selectedProduct}
-        onClose={() => setSelectedProduct(null)}
-        onAddToCart={handleAdd}
-      />
     </div>
   );
 }

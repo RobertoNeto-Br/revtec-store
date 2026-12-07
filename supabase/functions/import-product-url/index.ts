@@ -151,6 +151,36 @@ function hasType(obj: Record<string, unknown>, target: string): boolean {
   return false;
 }
 
+function extractAllImagesFromJsonLd(imageVal: unknown): string[] {
+  if (!imageVal) return [];
+  if (typeof imageVal === "string") return [imageVal.trim()].filter(Boolean);
+  if (Array.isArray(imageVal)) {
+    return imageVal.flatMap(extractAllImagesFromJsonLd);
+  }
+  if (typeof imageVal === "object") {
+    const obj = imageVal as Record<string, unknown>;
+    const candidate =
+      typeof obj.url === "string"
+        ? obj.url.trim()
+        : typeof obj.contentUrl === "string"
+        ? obj.contentUrl.trim()
+        : "";
+    return candidate ? [candidate] : [];
+  }
+  return [];
+}
+
+function isVerificationOrAuthRedirect(urlStr: string): boolean {
+  const lower = urlStr.toLowerCase();
+  return (
+    lower.includes("account-verification") ||
+    lower.includes("/login") ||
+    lower.includes("/signin") ||
+    lower.includes("/captcha") ||
+    lower.includes("/challenge")
+  );
+}
+
 function extractImageFromJsonLd(imageVal: unknown): string {
   if (!imageVal) return "";
   if (typeof imageVal === "string") return imageVal.trim();
@@ -287,6 +317,7 @@ Deno.serve(async (req: Request) => {
     let description = "";
     let rawCategory = "";
     let imageUrl = "";
+    let galleryUrls: string[] = [];
     let costPrice: number | null = null;
     let supplierSku = "";
     let blockedBySite = false;
@@ -311,11 +342,13 @@ Deno.serve(async (req: Request) => {
         },
       });
       httpStatus = resp.status;
-      if (resp.url) {
+      if (resp.url && !isVerificationOrAuthRedirect(resp.url)) {
         finalUrl = resp.url;
         supplierName = inferSupplierName(finalUrl);
       }
-      if (resp.ok) {
+      if (resp.url && isVerificationOrAuthRedirect(resp.url)) {
+        blockedBySite = true;
+      } else if (resp.ok) {
         html = await resp.text();
       } else if ([403, 429, 503].includes(resp.status)) {
         blockedBySite = true;
@@ -344,8 +377,14 @@ Deno.serve(async (req: Request) => {
           if (typeof mlData.price === "number" && mlData.price > 0) {
             costPrice = Number(mlData.price.toFixed(2));
           }
-          if (Array.isArray(mlData.pictures) && mlData.pictures[0]?.secure_url) {
-            imageUrl = String(mlData.pictures[0].secure_url);
+          if (Array.isArray(mlData.pictures) && mlData.pictures.length > 0) {
+            const picUrls = mlData.pictures
+              .map((pic: Record<string, unknown>) =>
+                typeof pic?.secure_url === "string" ? pic.secure_url : ""
+              )
+              .filter(Boolean);
+            if (picUrls[0]) imageUrl = picUrls[0];
+            if (picUrls.length > 1) galleryUrls = picUrls.slice(1, 9);
           } else if (typeof mlData.thumbnail === "string") {
             imageUrl = mlData.thumbnail.replace("http://", "https://").replace("-I.jpg", "-O.jpg");
           }
@@ -372,6 +411,12 @@ Deno.serve(async (req: Request) => {
                 description = cleanText(node.description);
               }
               if (!imageUrl) imageUrl = extractImageFromJsonLd(node.image);
+              if (galleryUrls.length === 0) {
+                const allLdImgs = extractAllImagesFromJsonLd(node.image);
+                if (allLdImgs.length > 1) {
+                  galleryUrls = allLdImgs.filter((u) => u !== imageUrl).slice(0, 8);
+                }
+              }
               if (costPrice === null) costPrice = extractPriceFromOffer(node.offers);
               if (!supplierSku && (typeof node.sku === "string" || typeof node.mpn === "string")) {
                 supplierSku = String(node.sku || node.mpn);
@@ -453,6 +498,18 @@ Deno.serve(async (req: Request) => {
       imageUrl = new URL(imageUrl, finalUrl).toString();
     }
 
+    galleryUrls = Array.from(
+      new Set(
+        galleryUrls
+          .map((u) => {
+            if (u.startsWith("//")) return `https:${u}`;
+            if (u.startsWith("/")) return new URL(u, finalUrl).toString();
+            return u;
+          })
+          .filter((u) => Boolean(u) && u !== imageUrl)
+      )
+    ).slice(0, 8);
+
     const category = inferCategoryText(rawCategory, title);
 
     const fieldsFound = [title, description, imageUrl, costPrice !== null ? "price" : ""]
@@ -477,6 +534,7 @@ Deno.serve(async (req: Request) => {
         description: description.slice(0, 800),
         category,
         image_url: imageUrl,
+        gallery_urls: galleryUrls,
         cost_price: costPrice,
         supplier_name: supplierName,
         supplier_url: finalUrl,

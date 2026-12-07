@@ -4,13 +4,11 @@ import { supabase } from '../../lib/supabase';
 import { useCart } from '../../contexts/CartContext';
 import { useToast } from '../../contexts/ToastContext';
 import { ProductCard } from '../../components/ProductCard';
-import { ProductDetailModal } from '../../components/ProductDetailModal';
 import type { Product } from '../../types/database';
 
 export function PromotionsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const { addItem, openCart } = useCart();
   const { showToast } = useToast();
 
@@ -75,17 +73,10 @@ export function PromotionsPage() {
               key={product.id}
               product={product}
               onAddToCart={handleAdd}
-              onViewDetails={setSelectedProduct}
             />
           ))}
         </div>
       )}
-
-      <ProductDetailModal
-        product={selectedProduct}
-        onClose={() => setSelectedProduct(null)}
-        onAddToCart={handleAdd}
-      />
     </div>
   );
 }
