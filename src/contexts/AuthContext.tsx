@@ -33,6 +33,7 @@ interface AuthContextValue {
   profile: Profile | null;
   addresses: Address[];
   isAdmin: boolean;
+  isStaff: boolean;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUpWithAddress: (
@@ -220,6 +221,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         addresses,
         isAdmin: profile?.role === 'admin',
+        isStaff: profile?.role === 'admin' || profile?.role === 'operator',
         loading,
         signIn,
         signUpWithAddress,

@@ -18,13 +18,13 @@ import { useCart } from '../contexts/CartContext';
 import { supabase } from '../lib/supabase';
 
 export function Navbar() {
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile, isStaff, isAdmin } = useAuth();
   const { itemCount, openCart } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pendingSupplierCount, setPendingSupplierCount] = useState(0);
 
   useEffect(() => {
-    if (!isAdmin) {
+    if (!isStaff) {
       setPendingSupplierCount(0);
       return;
     }
@@ -49,7 +49,7 @@ export function Navbar() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [isAdmin]);
+  }, [isStaff]);
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
@@ -101,13 +101,13 @@ export function Navbar() {
 
           {/* Actions */}
           <div className="flex items-center gap-2">
-            {isAdmin && (
+            {isStaff && (
               <Link
                 to="/adm/compras-fornecedor"
                 className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-colors"
               >
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                Painel ADM
+                {isAdmin ? 'Painel ADM' : 'Operação'}
                 {pendingSupplierCount > 0 && (
                   <span className="ml-1 px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-orange-500 text-white">
                     {pendingSupplierCount}
@@ -181,7 +181,7 @@ export function Navbar() {
             <History className="w-4 h-4" />
             Histórico
           </NavLink>
-          {isAdmin && (
+          {isStaff && (
             <Link
               to="/adm/compras-fornecedor"
               onClick={() => setMobileOpen(false)}

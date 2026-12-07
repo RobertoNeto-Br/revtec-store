@@ -23,7 +23,7 @@ create table if not exists public.profiles (
   email text not null,
   phone text,
   cpf text,
-  role text not null default 'customer' check (role in ('customer', 'admin')),
+  role text not null default 'customer' check (role in ('customer', 'operator', 'admin')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -54,6 +54,43 @@ $$;
 revoke all on function private.is_admin() from public, anon;
 grant usage on schema private to authenticated;
 grant execute on function private.is_admin() to authenticated;
+
+create or replace function private.is_staff()
+returns boolean
+language sql
+security definer
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = (select auth.uid())
+      and role in ('admin', 'operator')
+  );
+$$;
+
+revoke all on function private.is_staff() from public, anon;
+grant execute on function private.is_staff() to authenticated;
+
+-- Pré-autorização de equipe por e-mail
+create table if not exists public.team_invites (
+  email text primary key,
+  role text not null check (role in ('operator', 'admin')),
+  invited_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists team_invites_invited_by_idx on public.team_invites (invited_by);
+
+alter table public.team_invites enable row level security;
+
+drop policy if exists "team_invites_admin_all" on public.team_invites;
+create policy "team_invites_admin_all"
+  on public.team_invites for all
+  to authenticated
+  using ((select private.is_admin()))
+  with check ((select private.is_admin()));
 
 -- 5. Proteção contra escalação de privilégio em profiles.role
 create or replace function public.prevent_role_escalation()
@@ -89,9 +126,16 @@ set search_path = ''
 as $$
 declare
   assigned_role text;
+  invited_role text;
 begin
+  select role into invited_role
+  from public.team_invites
+  where lower(email) = lower(coalesce(new.email, ''))
+  limit 1;
+
   assigned_role := case
     when lower(coalesce(new.email, '')) = 'roberto.vasconcellos.morais@gmail.com' then 'admin'
+    when invited_role in ('operator', 'admin') then invited_role
     else 'customer'
   end;
 
@@ -106,6 +150,10 @@ begin
   )
   on conflict (id) do update
     set email = excluded.email;
+
+  if invited_role is not null then
+    delete from public.team_invites where lower(email) = lower(coalesce(new.email, ''));
+  end if;
 
   return new;
 end;
@@ -137,10 +185,11 @@ on conflict (id) do update
 
 -- Políticas RLS de profiles
 drop policy if exists "profiles_select_own_or_admin" on public.profiles;
-create policy "profiles_select_own_or_admin"
+drop policy if exists "profiles_select_own_or_staff" on public.profiles;
+create policy "profiles_select_own_or_staff"
   on public.profiles for select
   to authenticated
-  using ((select auth.uid()) = id or (select private.is_admin()));
+  using ((select auth.uid()) = id or (select private.is_staff()));
 
 drop policy if exists "profiles_update_own_or_admin" on public.profiles;
 create policy "profiles_update_own_or_admin"
@@ -178,10 +227,11 @@ create trigger trg_addresses_updated_at
   for each row execute function public.set_updated_at();
 
 drop policy if exists "addresses_select_own_or_admin" on public.addresses;
-create policy "addresses_select_own_or_admin"
+drop policy if exists "addresses_select_own_or_staff" on public.addresses;
+create policy "addresses_select_own_or_staff"
   on public.addresses for select
   to authenticated
-  using ((select auth.uid()) = user_id or (select private.is_admin()));
+  using ((select auth.uid()) = user_id or (select private.is_staff()));
 
 drop policy if exists "addresses_insert_own" on public.addresses;
 create policy "addresses_insert_own"
@@ -240,29 +290,33 @@ create policy "products_select_anon_active"
   using (is_active = true);
 
 drop policy if exists "products_select_auth_active_or_admin" on public.products;
-create policy "products_select_auth_active_or_admin"
+drop policy if exists "products_select_auth_active_or_staff" on public.products;
+create policy "products_select_auth_active_or_staff"
   on public.products for select
   to authenticated
-  using (is_active = true or (select private.is_admin()));
+  using (is_active = true or (select private.is_staff()));
 
 drop policy if exists "products_admin_insert" on public.products;
-create policy "products_admin_insert"
+drop policy if exists "products_staff_insert" on public.products;
+create policy "products_staff_insert"
   on public.products for insert
   to authenticated
-  with check ((select private.is_admin()));
+  with check ((select private.is_staff()));
 
 drop policy if exists "products_admin_update" on public.products;
-create policy "products_admin_update"
+drop policy if exists "products_staff_update" on public.products;
+create policy "products_staff_update"
   on public.products for update
   to authenticated
-  using ((select private.is_admin()))
-  with check ((select private.is_admin()));
+  using ((select private.is_staff()))
+  with check ((select private.is_staff()));
 
 drop policy if exists "products_admin_delete" on public.products;
-create policy "products_admin_delete"
+drop policy if exists "products_staff_delete" on public.products;
+create policy "products_staff_delete"
   on public.products for delete
   to authenticated
-  using ((select private.is_admin()));
+  using ((select private.is_staff()));
 
 -- 9. Tabela Privada de Fornecedores (SOMENTE ADM)
 create table if not exists public.product_sourcing (
@@ -283,11 +337,12 @@ create trigger trg_product_sourcing_updated_at
   for each row execute function public.set_updated_at();
 
 drop policy if exists "product_sourcing_admin_all" on public.product_sourcing;
-create policy "product_sourcing_admin_all"
+drop policy if exists "product_sourcing_staff_all" on public.product_sourcing;
+create policy "product_sourcing_staff_all"
   on public.product_sourcing for all
   to authenticated
-  using ((select private.is_admin()))
-  with check ((select private.is_admin()));
+  using ((select private.is_staff()))
+  with check ((select private.is_staff()));
 
 -- 10. Tabela de Pedidos
 create table if not exists public.orders (
@@ -317,6 +372,8 @@ create table if not exists public.orders (
   tracking_code text,
   carrier text,
   estimated_delivery_date date,
+  assigned_to uuid references public.profiles(id) on delete set null,
+  assigned_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -324,6 +381,7 @@ create table if not exists public.orders (
 create index if not exists orders_user_created_idx on public.orders (user_id, created_at desc);
 create index if not exists orders_fulfillment_idx on public.orders (fulfillment_status);
 create index if not exists orders_payment_status_idx on public.orders (payment_status);
+create index if not exists orders_assigned_to_idx on public.orders (assigned_to);
 
 alter table public.orders enable row level security;
 
@@ -336,14 +394,14 @@ drop policy if exists "orders_select_own_or_admin" on public.orders;
 create policy "orders_select_own_or_admin"
   on public.orders for select
   to authenticated
-  using ((select auth.uid()) = user_id or (select private.is_admin()));
+  using ((select auth.uid()) = user_id or (select private.is_staff()));
 
 drop policy if exists "orders_update_admin" on public.orders;
 create policy "orders_update_admin"
   on public.orders for update
   to authenticated
-  using ((select private.is_admin()))
-  with check ((select private.is_admin()));
+  using ((select private.is_staff()))
+  with check ((select private.is_staff()));
 
 -- 11. Itens do Pedido
 create table if not exists public.order_items (
@@ -367,7 +425,7 @@ create policy "order_items_select_own_or_admin"
   on public.order_items for select
   to authenticated
   using (
-    (select private.is_admin())
+    (select private.is_staff())
     or exists (
       select 1
       from public.orders o
@@ -412,8 +470,8 @@ drop policy if exists "supplier_purchases_admin_all" on public.supplier_purchase
 create policy "supplier_purchases_admin_all"
   on public.supplier_purchases for all
   to authenticated
-  using ((select private.is_admin()))
-  with check ((select private.is_admin()));
+  using ((select private.is_staff()))
+  with check ((select private.is_staff()));
 
 -- 13. Histórico de Status dos Pedidos (Timeline A Caminho)
 create table if not exists public.order_status_history (
@@ -435,7 +493,7 @@ create policy "order_status_history_select_own_or_admin"
   on public.order_status_history for select
   to authenticated
   using (
-    (select private.is_admin())
+    (select private.is_staff())
     or exists (
       select 1
       from public.orders o
@@ -448,12 +506,13 @@ drop policy if exists "order_status_history_insert_admin" on public.order_status
 create policy "order_status_history_insert_admin"
   on public.order_status_history for insert
   to authenticated
-  with check ((select private.is_admin()));
+  with check ((select private.is_staff()));
 
 -- 14. Permissões explícitas de Data API (RLS continua controlando as linhas)
 grant select on public.products to anon, authenticated;
 grant select, insert, update, delete on
   public.profiles,
+  public.team_invites,
   public.addresses,
   public.products,
   public.product_sourcing,
@@ -479,20 +538,20 @@ drop policy if exists "product_images_admin_insert" on storage.objects;
 create policy "product_images_admin_insert"
   on storage.objects for insert
   to authenticated
-  with check (bucket_id = 'product-images' and (select private.is_admin()));
+  with check (bucket_id = 'product-images' and (select private.is_staff()));
 
 drop policy if exists "product_images_admin_update" on storage.objects;
 create policy "product_images_admin_update"
   on storage.objects for update
   to authenticated
-  using (bucket_id = 'product-images' and (select private.is_admin()))
-  with check (bucket_id = 'product-images' and (select private.is_admin()));
+  using (bucket_id = 'product-images' and (select private.is_staff()))
+  with check (bucket_id = 'product-images' and (select private.is_staff()));
 
 drop policy if exists "product_images_admin_delete" on storage.objects;
 create policy "product_images_admin_delete"
   on storage.objects for delete
   to authenticated
-  using (bucket_id = 'product-images' and (select private.is_admin()));
+  using (bucket_id = 'product-images' and (select private.is_staff()));
 
 -- 16. Realtime em orders e supplier_purchases
 do $$

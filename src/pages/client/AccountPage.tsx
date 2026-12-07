@@ -56,6 +56,7 @@ export function AccountPage() {
     profile,
     addresses,
     isAdmin,
+    isStaff,
     loading,
     signIn,
     signUpWithAddress,
@@ -697,6 +698,12 @@ export function AccountPage() {
                   Administrador
                 </span>
               )}
+              {!isAdmin && isStaff && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Operador
+                </span>
+              )}
             </div>
             <p className="text-sm text-slate-500">{user.email}</p>
           </div>
@@ -717,13 +724,13 @@ export function AccountPage() {
             <History className="w-4 h-4 text-slate-600" />
             Histórico
           </Link>
-          {isAdmin && (
+          {isStaff && (
             <Link
               to="/adm/compras-fornecedor"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800"
             >
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              Painel ADM
+              {isAdmin ? 'Painel ADM' : 'Painel de Operação'}
             </Link>
           )}
           <button

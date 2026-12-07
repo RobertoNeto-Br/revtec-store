@@ -11,8 +11,10 @@ import {
   User,
   ShieldCheck,
   ArrowLeft,
+  Users,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../contexts/AuthContext';
 
 export function AdminLayout({
   title,
@@ -24,6 +26,7 @@ export function AdminLayout({
   children: React.ReactNode;
 }) {
   const [pendingCount, setPendingCount] = useState(0);
+  const { isAdmin } = useAuth();
 
   useEffect(() => {
     const fetchPending = async () => {
@@ -64,8 +67,12 @@ export function AdminLayout({
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <p className="font-display font-bold text-sm text-slate-900">Painel ADM</p>
-              <p className="text-xs text-slate-500">Operação RevTec</p>
+              <p className="font-display font-bold text-sm text-slate-900">
+                {isAdmin ? 'Painel ADM' : 'Painel de Operação'}
+              </p>
+              <p className="text-xs text-slate-500">
+                {isAdmin ? 'Administrador' : 'Operador'} • RevTec
+              </p>
             </div>
           </div>
 
@@ -85,18 +92,28 @@ export function AdminLayout({
                   </span>
                 )}
               </NavLink>
-              <NavLink to="/adm/dashboard" className={linkClass}>
-                <span className="flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4" />
-                  Visão Analítica
-                </span>
-              </NavLink>
               <NavLink to="/adm/produtos" className={linkClass}>
                 <span className="flex items-center gap-2">
                   <PackagePlus className="w-4 h-4" />
                   Cadastro de Produtos
                 </span>
               </NavLink>
+              {isAdmin && (
+                <>
+                  <NavLink to="/adm/dashboard" className={linkClass}>
+                    <span className="flex items-center gap-2">
+                      <BarChart3 className="w-4 h-4" />
+                      Visão Analítica
+                    </span>
+                  </NavLink>
+                  <NavLink to="/adm/equipe" className={linkClass}>
+                    <span className="flex items-center gap-2">
+                      <Users className="w-4 h-4" />
+                      Equipe & Acessos
+                    </span>
+                  </NavLink>
+                </>
+              )}
             </nav>
           </div>
 

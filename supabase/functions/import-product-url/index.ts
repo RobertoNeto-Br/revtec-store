@@ -284,8 +284,8 @@ Deno.serve(async (req: Request) => {
       .eq("id", user.id)
       .single();
 
-    if (profile?.role !== "admin") {
-      return new Response(JSON.stringify({ error: "Acesso restrito a administradores." }), {
+    if (!profile || !["admin", "operator"].includes(profile.role)) {
+      return new Response(JSON.stringify({ error: "Acesso restrito à equipe da loja." }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

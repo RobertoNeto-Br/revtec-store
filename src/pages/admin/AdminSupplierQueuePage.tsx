@@ -9,6 +9,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   User,
+  Hand,
+  MessageCircle,
+  UserCheck,
+  UserX,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { useAuth } from '../../contexts/AuthContext';
@@ -48,13 +52,15 @@ interface OrderDraft {
 }
 
 export function AdminSupplierQueuePage() {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { showToast } = useToast();
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [staffMap, setStaffMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<QueueFilter>('pendentes');
   const [savingOrderId, setSavingOrderId] = useState<number | null>(null);
+  const [claimingOrderId, setClaimingOrderId] = useState<number | null>(null);
 
   const [orderDrafts, setOrderDrafts] = useState<Record<number, OrderDraft>>({});
   const [purchaseDrafts, setPurchaseDrafts] = useState<Record<number, PurchaseDraft>>({});
@@ -105,7 +111,21 @@ export function AdminSupplierQueuePage() {
     setLoading(false);
   }, [showToast]);
 
+  const loadStaff = useCallback(async () => {
+    const { data } = await supabase
+      .from('profiles')
+      .select('id, full_name, email, role')
+      .in('role', ['admin', 'operator']);
+
+    const nextMap: Record<string, string> = {};
+    for (const row of (data as Array<{ id: string; full_name: string | null; email: string }>) ?? []) {
+      nextMap[row.id] = row.full_name?.trim() || row.email;
+    }
+    setStaffMap(nextMap);
+  }, []);
+
   useEffect(() => {
+    loadStaff();
     loadOrders();
 
     const channel = supabase
@@ -121,7 +141,7 @@ export function AdminSupplierQueuePage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [loadOrders]);
+  }, [loadOrders, loadStaff]);
 
   const counts = useMemo(() => {
     return {
@@ -153,6 +173,77 @@ export function AdminSupplierQueuePage() {
   const handleCopy = async (text: string, label: string) => {
     const ok = await copyToClipboard(text);
     if (ok) showToast(`${label} copiado!`);
+  };
+
+  const handleClaimOrder = async (order: Order) => {
+    if (!user?.id) return;
+    if (order.assigned_to && order.assigned_to !== user.id) {
+      const currentOwner = staffMap[order.assigned_to] || 'outro membro da equipe';
+      if (
+        !window.confirm(
+          `Este pedido já está em atendimento por ${currentOwner}. Deseja assumir mesmo assim?`
+        )
+      ) {
+        return;
+      }
+    }
+
+    setClaimingOrderId(order.id);
+    const { error } = await supabase
+      .from('orders')
+      .update({
+        assigned_to: user.id,
+        assigned_at: new Date().toISOString(),
+      })
+      .eq('id', order.id);
+
+    setClaimingOrderId(null);
+    if (error) {
+      showToast('Erro ao assumir pedido: ' + error.message, 'error');
+      return;
+    }
+    showToast(`Pedido ${order.order_code} assumido por você!`);
+    await loadOrders();
+  };
+
+  const handleReleaseOrder = async (order: Order) => {
+    setClaimingOrderId(order.id);
+    const { error } = await supabase
+      .from('orders')
+      .update({
+        assigned_to: null,
+        assigned_at: null,
+      })
+      .eq('id', order.id);
+
+    setClaimingOrderId(null);
+    if (error) {
+      showToast('Erro ao liberar pedido: ' + error.message, 'error');
+      return;
+    }
+    showToast(`Pedido ${order.order_code} liberado para a fila.`);
+    await loadOrders();
+  };
+
+  const buildWhatsAppLink = (order: Order, draft?: OrderDraft): string | null => {
+    const digits = (order.shipping_address.recipient_phone || '').replace(/\D/g, '');
+    if (digits.length < 10) return null;
+    const phone = digits.startsWith('55') ? digits : `55${digits}`;
+    const firstName = (order.shipping_address.recipient_name || 'Cliente').trim().split(' ')[0];
+    const status = draft?.fulfillment_status ?? order.fulfillment_status;
+    const statusLabel = FULFILLMENT_LABELS[status].clientLabel;
+    const carrier = (draft?.carrier ?? order.carrier ?? '').trim();
+    const tracking = (draft?.tracking_code ?? order.tracking_code ?? '').trim();
+
+    const lines = [
+      `Olá ${firstName}! Aqui é da equipe *RevTec*.`,
+      `Atualização do seu pedido *${order.order_code}*: *${statusLabel}*.`,
+    ];
+    if (carrier) lines.push(`Transportadora: ${carrier}`);
+    if (tracking) lines.push(`Código de rastreio: *${tracking}*`);
+    lines.push('Acompanhe em tempo real: https://revtec.online/a-caminho');
+
+    return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
   };
 
   const handleSaveOrderFulfillment = async (order: Order) => {
@@ -289,6 +380,10 @@ export function AdminSupplierQueuePage() {
             const payInfo = PAYMENT_STATUS_LABELS[order.payment_status];
             const addr = order.shipping_address;
             const itemMap = new Map((order.order_items ?? []).map((it) => [it.id, it]));
+            const isMine = Boolean(order.assigned_to && order.assigned_to === user?.id);
+            const isClaimedByOther = Boolean(order.assigned_to && order.assigned_to !== user?.id);
+            const assignedName = order.assigned_to ? staffMap[order.assigned_to] || 'Equipe' : null;
+            const waUrl = buildWhatsAppLink(order, oDraft);
 
             return (
               <div
@@ -308,15 +403,89 @@ export function AdminSupplierQueuePage() {
                       <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${payInfo.badgeClass}`}>
                         Pagamento: {payInfo.label}
                       </span>
+                      {assignedName ? (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                            isMine
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                              : 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                          }`}
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          Em atendimento por {isMine ? 'você' : assignedName}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                          Livre na fila
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-300 mt-1">
                       Pago em {formatDateTime(order.created_at)} • Venda total:{' '}
                       <strong className="text-white">{formatBRL(order.total_amount)}</strong>
                     </p>
                   </div>
+
+                  <div className="flex items-center gap-2">
+                    {!order.assigned_to && (
+                      <button
+                        type="button"
+                        onClick={() => handleClaimOrder(order)}
+                        disabled={claimingOrderId === order.id}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold transition-colors"
+                      >
+                        <Hand className="w-3.5 h-3.5" />
+                        Assumir Pedido
+                      </button>
+                    )}
+                    {isMine && (
+                      <button
+                        type="button"
+                        onClick={() => handleReleaseOrder(order)}
+                        disabled={claimingOrderId === order.id}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-60 text-slate-200 text-xs font-semibold transition-colors"
+                      >
+                        <UserX className="w-3.5 h-3.5" />
+                        Liberar Pedido
+                      </button>
+                    )}
+                    {isClaimedByOther && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleClaimOrder(order)}
+                          disabled={claimingOrderId === order.id}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-white text-xs font-bold transition-colors"
+                        >
+                          <Hand className="w-3.5 h-3.5" />
+                          Assumir
+                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => handleReleaseOrder(order)}
+                            disabled={claimingOrderId === order.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-60 text-slate-200 text-xs font-semibold transition-colors"
+                          >
+                            <UserX className="w-3.5 h-3.5" />
+                            Liberar
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 <div className="p-6 space-y-6">
+                  {isClaimedByOther && (
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>
+                        <strong>Atenção:</strong> este pedido está sendo atendido por{' '}
+                        <strong>{assignedName}</strong>. Não compre no fornecedor em duplicidade.
+                      </span>
+                    </div>
+                  )}
                   {/* Bloco 1: Endereço de Entrega para Copiar */}
                   <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200">
                     <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -324,14 +493,27 @@ export function AdminSupplierQueuePage() {
                         <MapPin className="w-4 h-4 text-indigo-600" />
                         Dados do Cliente & Endereço para Preencher no Site Oficial
                       </h3>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(formatFullAddress(addr), 'Endereço completo')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        Copiar Endereço Completo
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            Avisar Cliente no WhatsApp
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(formatFullAddress(addr), 'Endereço completo')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          Copiar Endereço Completo
+                        </button>
+                      </div>
                     </div>
 
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
@@ -407,7 +589,7 @@ export function AdminSupplierQueuePage() {
                                 <img
                                   src={item.product_image_url}
                                   alt={item.product_title}
-                                  className="w-16 h-16 rounded-xl object-cover bg-white border border-slate-200 shrink-0"
+                                  className="w-16 h-16 rounded-xl object-contain p-1 bg-white border border-slate-200 shrink-0"
                                 />
                               )}
                               <div>

@@ -4,7 +4,7 @@ import { CartProvider } from './contexts/CartContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { Navbar } from './components/Navbar';
 import { CartDrawer } from './components/CartDrawer';
-import { AdminRoute, ProtectedRoute } from './components/ProtectedRoute';
+import { AdminRoute, ProtectedRoute, StaffRoute } from './components/ProtectedRoute';
 
 import { ProductsPage } from './pages/client/ProductsPage';
 import { ProductDetailPage } from './pages/client/ProductDetailPage';
@@ -17,6 +17,7 @@ import { HistoryPage } from './pages/client/HistoryPage';
 import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { AdminSupplierQueuePage } from './pages/admin/AdminSupplierQueuePage';
 import { AdminProductsPage } from './pages/admin/AdminProductsPage';
+import { AdminTeamPage } from './pages/admin/AdminTeamPage';
 
 export function App() {
   return (
@@ -68,9 +69,9 @@ export function App() {
                   <Route
                     path="/adm/compras-fornecedor"
                     element={
-                      <AdminRoute>
+                      <StaffRoute>
                         <AdminSupplierQueuePage />
-                      </AdminRoute>
+                      </StaffRoute>
                     }
                   />
                   <Route
@@ -84,8 +85,16 @@ export function App() {
                   <Route
                     path="/adm/produtos"
                     element={
-                      <AdminRoute>
+                      <StaffRoute>
                         <AdminProductsPage />
+                      </StaffRoute>
+                    }
+                  />
+                  <Route
+                    path="/adm/equipe"
+                    element={
+                      <AdminRoute>
+                        <AdminTeamPage />
                       </AdminRoute>
                     }
                   />

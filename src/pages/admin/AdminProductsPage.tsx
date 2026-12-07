@@ -87,7 +87,9 @@ export function AdminProductsPage() {
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const [extraImageUrl, setExtraImageUrl] = useState('');
   const [importUrl, setImportUrl] = useState('');
-  const [desiredMargin, setDesiredMargin] = useState('35');
+  const [pricingMode, setPricingMode] = useState<'fixed' | 'percent'>('fixed');
+  const [fixedMarkup, setFixedMarkup] = useState('20');
+  const [desiredMargin, setDesiredMargin] = useState('25');
   const [importing, setImporting] = useState(false);
   const [importNotice, setImportNotice] = useState<string | null>(null);
 
@@ -272,13 +274,72 @@ export function AdminProductsPage() {
     return Math.ceil(value);
   };
 
-  const suggestSalePrice = (cost: number, marginStr: string): string => {
-    const margin = Number(marginStr.replace(',', '.'));
+  const suggestSalePrice = (cost: number): string => {
     if (!Number.isFinite(cost) || cost <= 0) return '';
-    const safeMargin = Number.isFinite(margin) && margin > 0 && margin < 95 ? margin : 35;
+    if (pricingMode === 'fixed') {
+      const add = Number(fixedMarkup.replace(',', '.'));
+      const safeAdd = Number.isFinite(add) && add >= 1 ? add : 20;
+      return roundUpWholePrice(cost + safeAdd).toFixed(2);
+    }
+    const margin = Number(desiredMargin.replace(',', '.'));
+    const safeMargin = Number.isFinite(margin) && margin > 0 && margin < 95 ? margin : 25;
     const raw = cost / (1 - safeMargin / 100);
     const rounded = roundUpWholePrice(Math.max(cost + 1, raw));
     return rounded.toFixed(2);
+  };
+
+  const handleApplyPricingRule = () => {
+    const cost = Number(form.cost_price.replace(',', '.'));
+    if (!Number.isFinite(cost) || cost <= 0) {
+      showToast('Informe o preço de custo no fornecedor primeiro.', 'error');
+      return;
+    }
+    const suggested = suggestSalePrice(cost);
+    if (!suggested) return;
+    setForm((prev) => ({ ...prev, sale_price: suggested }));
+    showToast(`Preço de venda atualizado para ${formatBRL(Number(suggested))}.`);
+  };
+
+  const handleSuggestSafePromo = () => {
+    const cost = Number(form.cost_price.replace(',', '.'));
+    const sale = Number(form.sale_price.replace(',', '.'));
+    if (!Number.isFinite(cost) || cost <= 0 || !Number.isFinite(sale) || sale <= cost + 1) {
+      showToast('O preço de venda precisa estar acima do custo para calcular uma promoção segura.', 'error');
+      return;
+    }
+    const markup = sale - cost;
+    let promo = Math.ceil(cost + markup / 2);
+    if (promo >= sale) promo = Math.floor(sale - 1);
+    if (promo <= cost) promo = Number((cost + markup / 2).toFixed(2));
+    setForm((prev) => ({ ...prev, promo_price: promo.toFixed(2) }));
+    showToast(`Promoção segura sugerida: ${formatBRL(promo)} (lucro de ${formatBRL(promo - cost)}).`);
+  };
+
+  const parseImportInput = (
+    raw: string
+  ): { url: string | null; textPrice: number | null; textTitle: string | null } => {
+    const urlMatch = raw.match(/https?:\/\/[^\s<>"]+/i);
+    const url = urlMatch ? urlMatch[0].replace(/[.,;!?)\]]+$/, '') : null;
+
+    const priceMatch = raw.match(
+      /R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i
+    );
+    let textPrice: number | null = null;
+    if (priceMatch?.[1]) {
+      const normalized = priceMatch[1].includes(',')
+        ? priceMatch[1].replace(/\./g, '').replace(',', '.')
+        : priceMatch[1];
+      const parsed = Number(normalized);
+      if (Number.isFinite(parsed) && parsed > 0) textPrice = parsed;
+    }
+
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length >= 4 && !/^https?:\/\//i.test(l) && !/^R\$\s*\d/i.test(l));
+    const textTitle = lines[0] ? lines[0].slice(0, 120) : null;
+
+    return { url, textPrice, textTitle };
   };
 
   const handleRoundUpSalePrice = () => {
@@ -293,9 +354,15 @@ export function AdminProductsPage() {
   };
 
   const handleImportFromUrl = async () => {
-    const cleanUrl = importUrl.trim();
-    if (!cleanUrl) {
-      showToast('Cole a URL do produto no site fornecedor primeiro.', 'error');
+    const rawInput = importUrl.trim();
+    if (!rawInput) {
+      showToast('Cole o link do produto ou a mensagem do grupo de promoções primeiro.', 'error');
+      return;
+    }
+
+    const parsed = parseImportInput(rawInput);
+    if (!parsed.url) {
+      showToast('Nenhum link (https://...) encontrado no texto colado.', 'error');
       return;
     }
 
@@ -304,18 +371,20 @@ export function AdminProductsPage() {
 
     try {
       const { data, error } = await supabase.functions.invoke('import-product-url', {
-        body: { url: cleanUrl },
+        body: { url: parsed.url },
       });
 
       if (error) throw new Error(error.message);
       if (data?.error) throw new Error(data.error);
 
-      const importedCost =
+      const siteCost =
         typeof data?.cost_price === 'number' && data.cost_price > 0 ? data.cost_price : null;
+      const importedCost = siteCost ?? parsed.textPrice;
+      const rescuedFromText = siteCost === null && parsed.textPrice !== null;
 
       setForm((prev) => ({
         ...prev,
-        title: data?.title ? String(data.title) : prev.title,
+        title: data?.title ? String(data.title) : parsed.textTitle || prev.title,
         description: data?.description ? String(data.description) : prev.description,
         category: data?.category ? String(data.category) : prev.category,
         image_url: data?.image_url ? String(data.image_url) : prev.image_url,
@@ -324,23 +393,28 @@ export function AdminProductsPage() {
             ? (data.gallery_urls as string[])
             : prev.gallery_urls,
         supplier_name: data?.supplier_name ? String(data.supplier_name) : prev.supplier_name,
-        supplier_url: data?.supplier_url ? String(data.supplier_url) : cleanUrl,
+        supplier_url: data?.supplier_url ? String(data.supplier_url) : parsed.url!,
         supplier_sku: data?.supplier_sku ? String(data.supplier_sku) : prev.supplier_sku,
         cost_price: importedCost !== null ? importedCost.toFixed(2) : prev.cost_price,
-        sale_price:
-          importedCost !== null
-            ? suggestSalePrice(importedCost, desiredMargin)
-            : prev.sale_price,
+        sale_price: importedCost !== null ? suggestSalePrice(importedCost) : prev.sale_price,
       }));
 
       if (data?.warning) {
-        setImportNotice(String(data.warning));
+        setImportNotice(
+          rescuedFromText
+            ? `${String(data.warning)} Preço de custo (${formatBRL(parsed.textPrice!)}) capturado do texto da mensagem.`
+            : String(data.warning)
+        );
         showToast('Importação parcial — confira os dados preenchidos.', 'info');
       } else {
         setImportNotice(
-          `Dados importados de ${data?.supplier_name || 'fornecedor'}! Revise os campos e o preço sugerido.`
+          `Dados importados de ${data?.supplier_name || 'fornecedor'}!${
+            rescuedFromText
+              ? ` Preço de custo (${formatBRL(parsed.textPrice!)}) capturado da mensagem do WhatsApp.`
+              : ''
+          } Revise os campos e o preço sugerido.`
         );
-        showToast('Produto importado da URL com sucesso!');
+        showToast('Produto importado com sucesso!');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao buscar dados da URL.';
@@ -503,35 +577,81 @@ export function AdminProductsPage() {
             </button>
           </div>
 
-          {/* Importador automático por URL */}
+          {/* Importador automático por URL ou mensagem do WhatsApp */}
           <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-sky-50 border border-indigo-200 space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold text-indigo-900">
               <Wand2 className="w-4 h-4 text-indigo-600" />
-              Importar automaticamente pela URL do e-commerce fornecedor
+              Importar pela URL ou mensagem do grupo de promoções (WhatsApp)
             </div>
-            <div className="flex flex-col md:flex-row gap-2.5">
-              <div className="relative flex-1">
-                <Link2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="url"
+            <div className="flex flex-col gap-2.5">
+              <div className="relative">
+                <Link2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <textarea
+                  rows={2}
                   value={importUrl}
                   onChange={(e) => setImportUrl(e.target.value)}
-                  placeholder="Cole aqui o link do produto (Mercado Livre, Amazon, Kabum, Shopee...)"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-indigo-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="Cole o link do produto OU a mensagem inteira do grupo de promoções do WhatsApp..."
+                  className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-indigo-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <label className="text-xs font-semibold text-slate-600 whitespace-nowrap">
-                  Margem (%):
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={90}
-                  value={desiredMargin}
-                  onChange={(e) => setDesiredMargin(e.target.value)}
-                  className="w-20 px-2.5 py-2.5 rounded-xl border border-indigo-200 bg-white text-sm text-center font-semibold"
-                />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-xl border border-indigo-200 bg-white p-0.5 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setPricingMode('fixed')}
+                      className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                        pricingMode === 'fixed'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      + R$ Fixo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPricingMode('percent')}
+                      className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                        pricingMode === 'percent'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      % Margem
+                    </button>
+                  </div>
+
+                  {pricingMode === 'fixed' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      step="1"
+                      value={fixedMarkup}
+                      onChange={(e) => setFixedMarkup(e.target.value)}
+                      className="w-20 px-2.5 py-2 rounded-xl border border-indigo-200 bg-white text-sm text-center font-semibold"
+                      title="Valor em R$ somado ao custo"
+                    />
+                  ) : (
+                    <input
+                      type="number"
+                      min={1}
+                      max={90}
+                      value={desiredMargin}
+                      onChange={(e) => setDesiredMargin(e.target.value)}
+                      className="w-20 px-2.5 py-2 rounded-xl border border-indigo-200 bg-white text-sm text-center font-semibold"
+                      title="Margem percentual desejada"
+                    />
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleApplyPricingRule}
+                    className="px-3 py-2 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 text-xs font-bold transition-colors"
+                  >
+                    Aplicar no Preço
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   onClick={handleImportFromUrl}
@@ -792,9 +912,18 @@ export function AdminProductsPage() {
                 {form.is_promo && (
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Preço Promocional (R$) *
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-[11px] font-semibold text-slate-600">
+                          Preço Promocional (R$) *
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleSuggestSafePromo}
+                          className="text-[11px] font-bold text-rose-600 hover:text-rose-700"
+                        >
+                          Sugerir Promoção Segura
+                        </button>
+                      </div>
                       <input
                         type="number"
                         step="0.01"
@@ -1004,7 +1133,7 @@ export function AdminProductsPage() {
                           <img
                             src={p.image_url}
                             alt={p.title}
-                            className="w-12 h-12 rounded-lg object-cover bg-slate-100 shrink-0"
+                            className="w-12 h-12 rounded-lg object-contain bg-white border border-slate-100 p-0.5 shrink-0"
                           />
                           <div>
                             <p className="font-semibold text-slate-900 line-clamp-1">{p.title}</p>

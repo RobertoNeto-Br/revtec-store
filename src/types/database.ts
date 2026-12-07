@@ -1,4 +1,11 @@
-export type UserRole = 'customer' | 'admin';
+export type UserRole = 'customer' | 'operator' | 'admin';
+
+export interface TeamInvite {
+  email: string;
+  role: 'operator' | 'admin';
+  invited_by: string | null;
+  created_at: string;
+}
 
 export type StockStatus = 'available' | 'low_stock' | 'out_of_stock';
 
@@ -150,6 +157,8 @@ export interface Order {
   tracking_code: string | null;
   carrier: string | null;
   estimated_delivery_date: string | null;
+  assigned_to: string | null;
+  assigned_at: string | null;
   created_at: string;
   updated_at: string;
   order_items?: OrderItem[];
