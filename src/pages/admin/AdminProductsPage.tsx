@@ -11,6 +11,8 @@ import {
   Search,
   Lock,
   Globe,
+  Wand2,
+  Link2,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { useAuth } from '../../contexts/AuthContext';
@@ -77,6 +79,10 @@ export function AdminProductsPage() {
   const [form, setForm] = useState<ProductFormState>({ ...emptyForm });
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [importUrl, setImportUrl] = useState('');
+  const [desiredMargin, setDesiredMargin] = useState('35');
+  const [importing, setImporting] = useState(false);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -155,11 +161,15 @@ export function AdminProductsPage() {
   const openCreateForm = () => {
     setEditingId(null);
     setForm({ ...emptyForm });
+    setImportUrl('');
+    setImportNotice(null);
     setShowForm(true);
   };
 
   const openEditForm = (product: ProductWithSourcing) => {
     setEditingId(product.id);
+    setImportUrl(product.product_sourcing?.supplier_url || '');
+    setImportNotice(null);
     setForm({
       title: product.title,
       description: product.description,
@@ -178,6 +188,70 @@ export function AdminProductsPage() {
       notes: product.product_sourcing?.notes || '',
     });
     setShowForm(true);
+  };
+
+  const suggestSalePrice = (cost: number, marginStr: string): string => {
+    const margin = Number(marginStr.replace(',', '.'));
+    if (!Number.isFinite(cost) || cost <= 0) return '';
+    const safeMargin = Number.isFinite(margin) && margin > 0 && margin < 95 ? margin : 35;
+    const raw = cost / (1 - safeMargin / 100);
+    const rounded = Math.max(cost + 1, Math.floor(raw) + 0.9);
+    return rounded.toFixed(2);
+  };
+
+  const handleImportFromUrl = async () => {
+    const cleanUrl = importUrl.trim();
+    if (!cleanUrl) {
+      showToast('Cole a URL do produto no site fornecedor primeiro.', 'error');
+      return;
+    }
+
+    setImporting(true);
+    setImportNotice(null);
+
+    try {
+      const { data, error } = await supabase.functions.invoke('import-product-url', {
+        body: { url: cleanUrl },
+      });
+
+      if (error) throw new Error(error.message);
+      if (data?.error) throw new Error(data.error);
+
+      const importedCost =
+        typeof data?.cost_price === 'number' && data.cost_price > 0 ? data.cost_price : null;
+
+      setForm((prev) => ({
+        ...prev,
+        title: data?.title ? String(data.title) : prev.title,
+        description: data?.description ? String(data.description) : prev.description,
+        category: data?.category ? String(data.category) : prev.category,
+        image_url: data?.image_url ? String(data.image_url) : prev.image_url,
+        supplier_name: data?.supplier_name ? String(data.supplier_name) : prev.supplier_name,
+        supplier_url: data?.supplier_url ? String(data.supplier_url) : cleanUrl,
+        supplier_sku: data?.supplier_sku ? String(data.supplier_sku) : prev.supplier_sku,
+        cost_price: importedCost !== null ? importedCost.toFixed(2) : prev.cost_price,
+        sale_price:
+          importedCost !== null
+            ? suggestSalePrice(importedCost, desiredMargin)
+            : prev.sale_price,
+      }));
+
+      if (data?.warning) {
+        setImportNotice(String(data.warning));
+        showToast('Importação parcial — confira os dados preenchidos.', 'info');
+      } else {
+        setImportNotice(
+          `Dados importados de ${data?.supplier_name || 'fornecedor'}! Revise os campos e o preço sugerido.`
+        );
+        showToast('Produto importado da URL com sucesso!');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao buscar dados da URL.';
+      setImportNotice(msg);
+      showToast(msg, 'error');
+    } finally {
+      setImporting(false);
+    }
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -331,6 +405,57 @@ export function AdminProductsPage() {
             </button>
           </div>
 
+          {/* Importador automático por URL */}
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-sky-50 border border-indigo-200 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-indigo-900">
+              <Wand2 className="w-4 h-4 text-indigo-600" />
+              Importar automaticamente pela URL do e-commerce fornecedor
+            </div>
+            <div className="flex flex-col md:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Link2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="url"
+                  value={importUrl}
+                  onChange={(e) => setImportUrl(e.target.value)}
+                  placeholder="Cole aqui o link do produto (Mercado Livre, Amazon, Kabum, Shopee...)"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-indigo-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <label className="text-xs font-semibold text-slate-600 whitespace-nowrap">
+                  Margem (%):
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={90}
+                  value={desiredMargin}
+                  onChange={(e) => setDesiredMargin(e.target.value)}
+                  className="w-20 px-2.5 py-2.5 rounded-xl border border-indigo-200 bg-white text-sm text-center font-semibold"
+                />
+                <button
+                  type="button"
+                  onClick={handleImportFromUrl}
+                  disabled={importing}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-colors"
+                >
+                  {importing ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Wand2 className="w-4 h-4" />
+                  )}
+                  {importing ? 'Buscando...' : 'Buscar da URL'}
+                </button>
+              </div>
+            </div>
+            {importNotice && (
+              <p className="text-xs text-indigo-900 bg-white/80 border border-indigo-100 rounded-xl px-3 py-2">
+                {importNotice}
+              </p>
+            )}
+          </div>
+
           <div className="grid lg:grid-cols-2 gap-6">
             {/* Bloco Público: Vitrine */}
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
@@ -426,6 +551,18 @@ export function AdminProductsPage() {
                     />
                   </label>
                 </div>
+                {form.image_url && (
+                  <div className="mt-2 flex items-center gap-3 p-2 rounded-xl bg-white border border-slate-200">
+                    <img
+                      src={form.image_url}
+                      alt="Pré-visualização"
+                      className="w-12 h-12 rounded-lg object-cover bg-slate-100 shrink-0"
+                    />
+                    <span className="text-[11px] text-slate-500 truncate">
+                      Pré-visualização da foto na vitrine
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
