@@ -147,7 +147,10 @@ export function CheckoutPage() {
         throw new Error(data.error);
       }
 
-      if (data?.mode === 'mercadopago_sandbox' && data?.checkout_url) {
+      if (
+        (data?.mode === 'mercadopago_checkout' || data?.mode === 'mercadopago_sandbox') &&
+        data?.checkout_url
+      ) {
         clearCart();
         window.location.href = data.checkout_url;
         return;
@@ -408,7 +411,7 @@ export function CheckoutPage() {
             <div className="text-xs sm:text-sm text-sky-950">
               <p className="font-bold">Como funciona a entrega?</p>
               <p className="mt-1 text-sky-800">
-                Após a confirmação do pagamento, nossa equipe processa o pedido diretamente com o fornecedor oficial para envio ao seu endereço. Você acompanha a confirmação e o código de rastreio em tempo real na aba <strong>A Caminho</strong>.
+                Após a confirmação do pagamento, nossa equipe separa seu pedido e realiza o envio para o seu endereço. Você acompanha cada etapa e o código de rastreio em tempo real na aba <strong>A Caminho</strong>.
               </p>
             </div>
           </div>
@@ -476,7 +479,7 @@ export function CheckoutPage() {
                 ) : (
                   <ShieldCheck className="w-4 h-4" />
                 )}
-                Pagar com Mercado Pago (Sandbox)
+                Pagar com Mercado Pago
               </button>
               <p className="text-[11px] text-center text-slate-500">
                 Aceita Pix, Cartão de Crédito e Boleto em ambiente seguro.
@@ -485,14 +488,14 @@ export function CheckoutPage() {
           ) : (
             <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 space-y-4 animate-fade-in">
               <div>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-600 text-white">
-                  Sandbox Integrado
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500 text-white">
+                  Simulador Local (Token MP não configurado)
                 </span>
                 <h3 className="mt-2 font-bold text-slate-900 text-sm">
                   Pedido {sandboxOrder.order_code} criado!
                 </h3>
                 <p className="text-xs text-slate-600 mt-1">
-                  Escolha o meio de pagamento de teste abaixo para aprovar agora e enviar o pedido para a fila do ADM:
+                  O segredo <strong>MERCADOPAGO_ACCESS_TOKEN</strong> ainda não foi configurado no Supabase, por isso o QR Code Pix e o Cartão reais não abriram. Use o simulador abaixo para testar o pedido ou configure o token no painel do Supabase:
                 </p>
               </div>
 

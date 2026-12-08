@@ -205,7 +205,7 @@ export function OnTheWayPage() {
                           <img
                             src={item.product_image_url}
                             alt={item.product_title}
-                            className="w-12 h-12 rounded-lg object-cover bg-slate-100 shrink-0"
+                            className="w-12 h-12 rounded-lg object-contain bg-white border border-slate-100 p-0.5 shrink-0"
                           />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-medium text-slate-900 truncate">

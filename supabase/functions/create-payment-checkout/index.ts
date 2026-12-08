@@ -187,7 +187,11 @@ Deno.serve(async (req: Request) => {
     };
 
     const mpAccessToken = Deno.env.get("MERCADOPAGO_ACCESS_TOKEN");
-    const gatewayName = mpAccessToken ? "mercadopago_sandbox" : "mercadopago_sandbox_local";
+    const gatewayName = mpAccessToken
+      ? mpAccessToken.startsWith("TEST-")
+        ? "mercadopago_sandbox"
+        : "mercadopago"
+      : "mercadopago_sandbox_local";
 
     // 3. Criar Pedido
     const { data: order, error: orderErr } = await adminClient
@@ -312,7 +316,7 @@ Deno.serve(async (req: Request) => {
 
       return new Response(
         JSON.stringify({
-          mode: "mercadopago_sandbox",
+          mode: "mercadopago_checkout",
           order_id: order.id,
           order_code: order.order_code,
           total_amount: totalAmount,

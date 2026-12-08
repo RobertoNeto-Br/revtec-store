@@ -104,7 +104,7 @@ Deno.serve(async (req: Request) => {
     await adminClient.from("order_status_history").insert({
       order_id: order.id,
       status: nextStatus,
-      description: `Pagamento aprovado via ${paymentMethod.toUpperCase()} (Sandbox). Pedido enviado para separação e compra no parceiro.`,
+      description: `Pagamento aprovado via ${paymentMethod.toUpperCase()}! Seu pedido já está em preparação.`,
     });
 
     return new Response(

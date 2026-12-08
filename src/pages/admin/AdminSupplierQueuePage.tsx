@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ExternalLink,
   Copy,
@@ -12,6 +12,8 @@ import {
   Hand,
   UserCheck,
   UserX,
+  ArrowRight,
+  Truck,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { useAuth } from '../../contexts/AuthContext';
@@ -224,10 +226,19 @@ export function AdminSupplierQueuePage() {
     await loadOrders();
   };
 
-  const handleSaveOrderFulfillment = async (order: Order) => {
+  const handleSaveOrderFulfillment = async (
+    order: Order,
+    overrides?: {
+      fulfillmentStatus?: FulfillmentStatus;
+      purchaseStatus?: SupplierPurchaseStatus;
+      autoClaim?: boolean;
+    }
+  ) => {
     const oDraft = orderDrafts[order.id];
     if (!oDraft) return;
     setSavingOrderId(order.id);
+
+    const targetFulfillmentStatus = overrides?.fulfillmentStatus ?? oDraft.fulfillment_status;
 
     try {
       const purchases = order.supplier_purchases ?? [];
@@ -235,6 +246,7 @@ export function AdminSupplierQueuePage() {
         const pDraft = purchaseDrafts[sp.id];
         if (!pDraft) continue;
 
+        const targetPurchaseStatus = overrides?.purchaseStatus ?? pDraft.purchase_status;
         const parsedCost =
           pDraft.actual_total_cost.trim() === ''
             ? null
@@ -246,14 +258,14 @@ export function AdminSupplierQueuePage() {
             supplier_order_number: pDraft.supplier_order_number.trim() || null,
             actual_total_cost:
               parsedCost !== null && Number.isFinite(parsedCost) ? parsedCost : null,
-            purchase_status: pDraft.purchase_status,
+            purchase_status: targetPurchaseStatus,
             notes: pDraft.notes.trim() || null,
             purchased_by:
-              pDraft.purchase_status === 'comprado' || pDraft.purchase_status === 'enviado'
+              targetPurchaseStatus === 'comprado' || targetPurchaseStatus === 'enviado'
                 ? user?.id ?? null
                 : sp.purchased_by,
             purchased_at:
-              (pDraft.purchase_status === 'comprado' || pDraft.purchase_status === 'enviado') &&
+              (targetPurchaseStatus === 'comprado' || targetPurchaseStatus === 'enviado') &&
               !sp.purchased_at
                 ? new Date().toISOString()
                 : sp.purchased_at,
@@ -263,27 +275,33 @@ export function AdminSupplierQueuePage() {
         if (spErr) throw spErr;
       }
 
+      const orderUpdatePayload: Record<string, unknown> = {
+        fulfillment_status: targetFulfillmentStatus,
+        carrier: oDraft.carrier.trim() || null,
+        tracking_code: oDraft.tracking_code.trim() || null,
+        estimated_delivery_date: oDraft.estimated_delivery_date || null,
+      };
+      if (overrides?.autoClaim && !order.assigned_to && user?.id) {
+        orderUpdatePayload.assigned_to = user.id;
+        orderUpdatePayload.assigned_at = new Date().toISOString();
+      }
+
       const { error: ordErr } = await supabase
         .from('orders')
-        .update({
-          fulfillment_status: oDraft.fulfillment_status,
-          carrier: oDraft.carrier.trim() || null,
-          tracking_code: oDraft.tracking_code.trim() || null,
-          estimated_delivery_date: oDraft.estimated_delivery_date || null,
-        })
+        .update(orderUpdatePayload)
         .eq('id', order.id);
 
       if (ordErr) throw ordErr;
 
       // Registrar histórico na timeline do cliente se o status mudou ou houve observação
-      const statusChanged = oDraft.fulfillment_status !== order.fulfillment_status;
+      const statusChanged = targetFulfillmentStatus !== order.fulfillment_status;
       const note = oDraft.timeline_note.trim();
 
       if (statusChanged || note) {
         const defaultDescriptions: Record<FulfillmentStatus, string> = {
           aguardando_pagamento: 'Aguardando confirmação de pagamento.',
           aguardando_compra_fornecedor: 'Pedido em fila de separação.',
-          comprado_fornecedor: 'Pedido confirmado junto ao parceiro oficial.',
+          comprado_fornecedor: 'Pedido confirmado e em separação para envio.',
           em_transito: oDraft.tracking_code
             ? `Pedido enviado! Código de rastreio: ${oDraft.tracking_code.trim()}.`
             : 'Pedido em trânsito para o endereço de entrega.',
@@ -294,8 +312,8 @@ export function AdminSupplierQueuePage() {
 
         await supabase.from('order_status_history').insert({
           order_id: order.id,
-          status: oDraft.fulfillment_status,
-          description: note || defaultDescriptions[oDraft.fulfillment_status],
+          status: targetFulfillmentStatus,
+          description: note || defaultDescriptions[targetFulfillmentStatus],
           created_by: user?.id ?? null,
         });
       }
@@ -463,6 +481,84 @@ export function AdminSupplierQueuePage() {
                       </span>
                     </div>
                   )}
+
+                  {/* Barra de Fluxo Rápido (1 clique) */}
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      {[
+                        { label: '1. Pago', active: statusInfo.step >= 2 },
+                        { label: '2. Comprado', active: statusInfo.step >= 3 },
+                        { label: '3. Em Trânsito', active: statusInfo.step >= 4 },
+                        { label: '4. Entregue', active: statusInfo.step >= 6 },
+                      ].map((st, idx) => (
+                        <Fragment key={st.label}>
+                          {idx > 0 && <ArrowRight className="w-3.5 h-3.5 text-slate-300" />}
+                          <span
+                            className={`px-2.5 py-1 rounded-lg font-bold ${
+                              st.active
+                                ? 'bg-indigo-100 text-indigo-800'
+                                : 'bg-white text-slate-400 border border-slate-200'
+                            }`}
+                          >
+                            {st.label}
+                          </span>
+                        </Fragment>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {order.fulfillment_status === 'aguardando_compra_fornecedor' && (
+                        <button
+                          type="button"
+                          disabled={savingOrderId === order.id}
+                          onClick={() =>
+                            handleSaveOrderFulfillment(order, {
+                              fulfillmentStatus: 'comprado_fornecedor',
+                              purchaseStatus: 'comprado',
+                              autoClaim: true,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-colors"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          Confirmar Compra no Fornecedor
+                        </button>
+                      )}
+                      {order.fulfillment_status === 'comprado_fornecedor' && (
+                        <button
+                          type="button"
+                          disabled={savingOrderId === order.id}
+                          onClick={() =>
+                            handleSaveOrderFulfillment(order, {
+                              fulfillmentStatus: 'em_transito',
+                              purchaseStatus: 'enviado',
+                              autoClaim: true,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-colors"
+                        >
+                          <Truck className="w-4 h-4" />
+                          Marcar como Enviado (Em Trânsito)
+                        </button>
+                      )}
+                      {(order.fulfillment_status === 'em_transito' ||
+                        order.fulfillment_status === 'saiu_para_entrega') && (
+                        <button
+                          type="button"
+                          disabled={savingOrderId === order.id}
+                          onClick={() =>
+                            handleSaveOrderFulfillment(order, {
+                              fulfillmentStatus: 'entregue',
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-colors"
+                        >
+                          <PackageCheck className="w-4 h-4" />
+                          Confirmar Entrega (Finalizar)
+                        </button>
+                      )}
+                    </div>
+                  </div>
                   {/* Bloco 1: Endereço de Entrega para Copiar */}
                   <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200">
                     <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -608,15 +704,40 @@ export function AdminSupplierQueuePage() {
                               </label>
                               <select
                                 value={pDraft.purchase_status}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  const nextSpStatus = e.target.value as SupplierPurchaseStatus;
                                   setPurchaseDrafts((prev) => ({
                                     ...prev,
                                     [sp.id]: {
                                       ...pDraft,
-                                      purchase_status: e.target.value as SupplierPurchaseStatus,
+                                      purchase_status: nextSpStatus,
                                     },
-                                  }))
-                                }
+                                  }));
+                                  if (
+                                    nextSpStatus === 'comprado' &&
+                                    oDraft?.fulfillment_status === 'aguardando_compra_fornecedor'
+                                  ) {
+                                    setOrderDrafts((prev) => ({
+                                      ...prev,
+                                      [order.id]: {
+                                        ...prev[order.id],
+                                        fulfillment_status: 'comprado_fornecedor',
+                                      },
+                                    }));
+                                  } else if (
+                                    nextSpStatus === 'enviado' &&
+                                    (oDraft?.fulfillment_status === 'aguardando_compra_fornecedor' ||
+                                      oDraft?.fulfillment_status === 'comprado_fornecedor')
+                                  ) {
+                                    setOrderDrafts((prev) => ({
+                                      ...prev,
+                                      [order.id]: {
+                                        ...prev[order.id],
+                                        fulfillment_status: 'em_transito',
+                                      },
+                                    }));
+                                  }
+                                }}
                                 className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
                               >
                                 <option value="pendente">Pendente de Compra</option>

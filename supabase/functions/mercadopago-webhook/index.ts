@@ -98,7 +98,7 @@ Deno.serve(async (req: Request) => {
       await adminClient.from("order_status_history").insert({
         order_id: order.id,
         status: nextFulfillment,
-        description: "Pagamento aprovado no Mercado Pago. Pedido encaminhado para processamento e compra no parceiro.",
+        description: "Pagamento aprovado via Mercado Pago! Seu pedido já está em preparação.",
       });
     } else if ((payment.status === "rejected" || payment.status === "cancelled") && order.payment_status === "pending") {
       await adminClient

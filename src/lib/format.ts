@@ -101,7 +101,7 @@ export const FULFILLMENT_LABELS: Record<FulfillmentStatus, { clientLabel: string
     step: 2,
   },
   comprado_fornecedor: {
-    clientLabel: 'Confirmado no Parceiro',
+    clientLabel: 'Pedido Confirmado',
     adminLabel: 'Comprado no Fornecedor',
     badgeClass: 'bg-indigo-100 text-indigo-800 border-indigo-200',
     step: 3,
