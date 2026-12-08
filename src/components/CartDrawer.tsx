@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { X, Trash2, Plus, Minus, ShoppingBag, Truck, ArrowRight } from 'lucide-react';
-import { FREE_SHIPPING_THRESHOLD, useCart } from '../contexts/CartContext';
+import { useCart } from '../contexts/CartContext';
 import { formatBRL, getEffectivePrice } from '../lib/format';
 
 export function CartDrawer() {
@@ -18,9 +18,6 @@ export function CartDrawer() {
   const navigate = useNavigate();
 
   if (!isOpen) return null;
-
-  const missingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
-  const progressPct = Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100);
 
   const handleCheckout = () => {
     closeCart();
@@ -51,25 +48,10 @@ export function CartDrawer() {
 
         {/* Barra de frete grátis */}
         {items.length > 0 && (
-          <div className="px-5 py-3 bg-indigo-50/70 border-b border-indigo-100">
-            <div className="flex items-center gap-2 text-xs font-medium text-indigo-900 mb-1.5">
-              <Truck className="w-4 h-4 text-indigo-600 shrink-0" />
-              {missingForFreeShipping > 0 ? (
-                <span>
-                  Faltam <strong>{formatBRL(missingForFreeShipping)}</strong> para ganhar{' '}
-                  <strong>Frete Grátis</strong>!
-                </span>
-              ) : (
-                <span className="text-emerald-700 font-semibold">
-                  Parabéns! Você ganhou Frete Grátis neste pedido.
-                </span>
-              )}
-            </div>
-            <div className="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-indigo-600 transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
+          <div className="px-5 py-2.5 bg-emerald-50 border-b border-emerald-100">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800">
+              <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Frete Grátis em todo o pedido</span>
             </div>
           </div>
         )}
@@ -101,7 +83,7 @@ export function CartDrawer() {
                   <img
                     src={product.image_url}
                     alt={product.title}
-                    className="w-20 h-20 rounded-lg object-cover bg-slate-100 shrink-0"
+                    className="w-20 h-20 rounded-lg object-contain bg-white border border-slate-100 p-1 shrink-0"
                   />
                   <div className="flex-1 min-w-0">
                     <h3 className="text-sm font-semibold text-slate-900 line-clamp-2">
@@ -168,7 +150,7 @@ export function CartDrawer() {
               </div>
             )}
             <div className="flex justify-between text-sm text-slate-600">
-              <span>Frete estimado</span>
+              <span>Frete</span>
               <span>{shippingCost === 0 ? 'Grátis' : formatBRL(shippingCost)}</span>
             </div>
             <div className="flex justify-between text-base font-bold text-slate-900 pt-2 border-t border-slate-200">

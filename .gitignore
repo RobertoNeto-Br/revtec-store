@@ -5,3 +5,7 @@ dist
 *.local
 *.tsbuildinfo
 .DS_Store
+
+whatsapp-bot/node_modules
+whatsapp-bot/auth_session
+whatsapp-bot/.env

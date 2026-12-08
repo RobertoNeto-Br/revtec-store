@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   ArrowLeft,
   Users,
+  QrCode,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -96,6 +97,12 @@ export function AdminLayout({
                 <span className="flex items-center gap-2">
                   <PackagePlus className="w-4 h-4" />
                   Cadastro de Produtos
+                </span>
+              </NavLink>
+              <NavLink to="/adm/whatsapp" className={linkClass}>
+                <span className="flex items-center gap-2">
+                  <QrCode className="w-4 h-4" />
+                  WhatsApp (QR Code)
                 </span>
               </NavLink>
               {isAdmin && (

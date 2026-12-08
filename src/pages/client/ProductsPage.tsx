@@ -111,7 +111,7 @@ export function ProductsPage() {
             <div className="flex items-center gap-4 text-xs text-indigo-200">
               <span className="inline-flex items-center gap-1.5">
                 <Truck className="w-4 h-4 text-emerald-400" />
-                Frete grátis acima de R$ 199
+                Frete grátis em todo o site
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />

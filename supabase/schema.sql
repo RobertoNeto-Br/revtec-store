@@ -685,3 +685,145 @@ begin
     values (p6, 'Amazon Brasil', 'https://www.amazon.com.br/', 'AMZ-WEBCAM-1080', 142.00, 'Fornecedor com estoque nacional');
   end if;
 end $$;
+
+-- ============================================================================
+-- 15. Conector WhatsApp via QR Code (Operador / ADM)
+-- ============================================================================
+create table if not exists public.whatsapp_session (
+  id smallint primary key default 1 check (id = 1),
+  status text not null default 'offline' check (status in ('offline', 'qr_ready', 'connecting', 'connected', 'logged_out')),
+  qr_data_url text,
+  connected_phone text,
+  connected_name text,
+  alert_recipients jsonb not null default '[]'::jsonb,
+  available_groups jsonb not null default '[]'::jsonb,
+  notify_on_paid_order boolean not null default true,
+  requested_action text check (requested_action in ('reconnect', 'logout', 'sync_groups')),
+  last_heartbeat_at timestamptz,
+  last_error text,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.whatsapp_session enable row level security;
+
+drop trigger if exists trg_whatsapp_session_updated_at on public.whatsapp_session;
+create trigger trg_whatsapp_session_updated_at
+  before update on public.whatsapp_session
+  for each row execute function public.set_updated_at();
+
+drop policy if exists "whatsapp_session_staff_all" on public.whatsapp_session;
+create policy "whatsapp_session_staff_all"
+  on public.whatsapp_session for all
+  to authenticated
+  using ((select private.is_staff()))
+  with check ((select private.is_staff()));
+
+grant select, insert, update on public.whatsapp_session to authenticated;
+
+insert into public.whatsapp_session (id) values (1) on conflict (id) do nothing;
+
+create table if not exists public.whatsapp_outbox (
+  id bigint generated always as identity primary key,
+  target_jid text not null,
+  message text not null,
+  order_id bigint references public.orders(id) on delete set null,
+  status text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  error_message text,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  sent_at timestamptz
+);
+
+create index if not exists whatsapp_outbox_status_created_idx on public.whatsapp_outbox (status, created_at asc);
+create index if not exists whatsapp_outbox_order_id_idx on public.whatsapp_outbox (order_id);
+
+alter table public.whatsapp_outbox enable row level security;
+
+drop policy if exists "whatsapp_outbox_staff_all" on public.whatsapp_outbox;
+create policy "whatsapp_outbox_staff_all"
+  on public.whatsapp_outbox for all
+  to authenticated
+  using ((select private.is_staff()))
+  with check ((select private.is_staff()));
+
+grant select, insert, update, delete on public.whatsapp_outbox to authenticated;
+
+create or replace function public.enqueue_whatsapp_paid_order_alert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_session public.whatsapp_session%rowtype;
+  v_recipient jsonb;
+  v_target_jid text;
+  v_city text;
+  v_state text;
+  v_total_fmt text;
+  v_msg text;
+  v_sent_any boolean := false;
+begin
+  if new.payment_status <> 'paid' or coalesce(old.payment_status, '') = 'paid' then
+    return new;
+  end if;
+
+  select * into v_session from public.whatsapp_session where id = 1;
+  if not found or not v_session.notify_on_paid_order then
+    return new;
+  end if;
+
+  v_city := coalesce(new.shipping_address->>'city', '');
+  v_state := coalesce(new.shipping_address->>'state', '');
+  v_total_fmt := replace(to_char(new.total_amount, 'FM999999990.00'), '.', ',');
+
+  v_msg := E'🛒 *Nova Venda Paga — RevTec!*\n'
+    || 'Pedido: *' || new.order_code || E'*\n'
+    || 'Total pago: *R$ ' || v_total_fmt || E'*\n'
+    || case when v_city <> '' then 'Destino: ' || v_city || case when v_state <> '' then ' - ' || v_state else '' end || E'\n' else '' end
+    || E'Acesse a fila de compras:\nhttps://revtec.online/adm/compras-fornecedor';
+
+  if jsonb_typeof(v_session.alert_recipients) = 'array' and jsonb_array_length(v_session.alert_recipients) > 0 then
+    for v_recipient in select * from jsonb_array_elements(v_session.alert_recipients)
+    loop
+      v_target_jid := nullif(trim(coalesce(v_recipient->>'jid', '')), '');
+      if v_target_jid is not null then
+        insert into public.whatsapp_outbox (target_jid, message, order_id, status)
+        values (v_target_jid, v_msg, new.id, 'pending');
+        v_sent_any := true;
+      end if;
+    end loop;
+  end if;
+
+  if not v_sent_any and nullif(trim(coalesce(v_session.connected_phone, '')), '') is not null then
+    insert into public.whatsapp_outbox (target_jid, message, order_id, status)
+    values (regexp_replace(v_session.connected_phone, '\D', '', 'g') || '@s.whatsapp.net', v_msg, new.id, 'pending');
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke execute on function public.enqueue_whatsapp_paid_order_alert() from public, anon, authenticated;
+
+drop trigger if exists trg_orders_whatsapp_paid_alert on public.orders;
+create trigger trg_orders_whatsapp_paid_alert
+  after update of payment_status on public.orders
+  for each row execute function public.enqueue_whatsapp_paid_order_alert();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'whatsapp_session'
+  ) then
+    alter publication supabase_realtime add table public.whatsapp_session;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'whatsapp_outbox'
+  ) then
+    alter publication supabase_realtime add table public.whatsapp_outbox;
+  end if;
+end;
+$$;

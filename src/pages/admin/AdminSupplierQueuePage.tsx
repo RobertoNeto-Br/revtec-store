@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   User,
   Hand,
-  MessageCircle,
   UserCheck,
   UserX,
 } from 'lucide-react';
@@ -225,27 +224,6 @@ export function AdminSupplierQueuePage() {
     await loadOrders();
   };
 
-  const buildWhatsAppLink = (order: Order, draft?: OrderDraft): string | null => {
-    const digits = (order.shipping_address.recipient_phone || '').replace(/\D/g, '');
-    if (digits.length < 10) return null;
-    const phone = digits.startsWith('55') ? digits : `55${digits}`;
-    const firstName = (order.shipping_address.recipient_name || 'Cliente').trim().split(' ')[0];
-    const status = draft?.fulfillment_status ?? order.fulfillment_status;
-    const statusLabel = FULFILLMENT_LABELS[status].clientLabel;
-    const carrier = (draft?.carrier ?? order.carrier ?? '').trim();
-    const tracking = (draft?.tracking_code ?? order.tracking_code ?? '').trim();
-
-    const lines = [
-      `Olá ${firstName}! Aqui é da equipe *RevTec*.`,
-      `Atualização do seu pedido *${order.order_code}*: *${statusLabel}*.`,
-    ];
-    if (carrier) lines.push(`Transportadora: ${carrier}`);
-    if (tracking) lines.push(`Código de rastreio: *${tracking}*`);
-    lines.push('Acompanhe em tempo real: https://revtec.online/a-caminho');
-
-    return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
-  };
-
   const handleSaveOrderFulfillment = async (order: Order) => {
     const oDraft = orderDrafts[order.id];
     if (!oDraft) return;
@@ -383,7 +361,6 @@ export function AdminSupplierQueuePage() {
             const isMine = Boolean(order.assigned_to && order.assigned_to === user?.id);
             const isClaimedByOther = Boolean(order.assigned_to && order.assigned_to !== user?.id);
             const assignedName = order.assigned_to ? staffMap[order.assigned_to] || 'Equipe' : null;
-            const waUrl = buildWhatsAppLink(order, oDraft);
 
             return (
               <div
@@ -493,27 +470,14 @@ export function AdminSupplierQueuePage() {
                         <MapPin className="w-4 h-4 text-indigo-600" />
                         Dados do Cliente & Endereço para Preencher no Site Oficial
                       </h3>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {waUrl && (
-                          <a
-                            href={waUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                            Avisar Cliente no WhatsApp
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(formatFullAddress(addr), 'Endereço completo')}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                          Copiar Endereço Completo
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(formatFullAddress(addr), 'Endereço completo')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        Copiar Endereço Completo
+                      </button>
                     </div>
 
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">

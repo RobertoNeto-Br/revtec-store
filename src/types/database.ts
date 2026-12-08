@@ -170,3 +170,44 @@ export interface CartItem {
   product: Product;
   quantity: number;
 }
+
+export type WhatsAppSessionStatus = 'offline' | 'qr_ready' | 'connecting' | 'connected' | 'logged_out';
+
+export interface WhatsAppRecipient {
+  jid: string;
+  label: string;
+  type: 'number' | 'group';
+}
+
+export interface WhatsAppGroup {
+  jid: string;
+  subject: string;
+  participantsCount?: number;
+}
+
+export interface WhatsAppSession {
+  id: number;
+  status: WhatsAppSessionStatus;
+  qr_data_url: string | null;
+  connected_phone: string | null;
+  connected_name: string | null;
+  alert_recipients: WhatsAppRecipient[];
+  available_groups: WhatsAppGroup[];
+  notify_on_paid_order: boolean;
+  requested_action: 'reconnect' | 'logout' | 'sync_groups' | null;
+  last_heartbeat_at: string | null;
+  last_error: string | null;
+  updated_at: string;
+}
+
+export interface WhatsAppOutboxItem {
+  id: number;
+  target_jid: string;
+  message: string;
+  order_id: number | null;
+  status: 'pending' | 'sent' | 'failed';
+  error_message: string | null;
+  created_by: string | null;
+  created_at: string;
+  sent_at: string | null;
+}

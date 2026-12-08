@@ -162,7 +162,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const shippingCost = subtotal >= 199 ? 0 : 19.9;
+    const shippingCost = 0;
     const totalAmount = Number((subtotal + shippingCost).toFixed(2));
 
     const now = new Date();

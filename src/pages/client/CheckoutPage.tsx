@@ -426,7 +426,7 @@ export function CheckoutPage() {
                   <img
                     src={product.image_url}
                     alt={product.title}
-                    className="w-12 h-12 rounded-lg object-cover bg-slate-100 shrink-0"
+                    className="w-12 h-12 rounded-lg object-contain bg-white border border-slate-100 p-0.5 shrink-0"
                   />
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-slate-900 truncate">{product.title}</p>

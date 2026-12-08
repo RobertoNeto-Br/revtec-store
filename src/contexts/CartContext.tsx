@@ -3,8 +3,8 @@ import { getEffectivePrice } from '../lib/format';
 import type { CartItem, Product } from '../types/database';
 
 const CART_STORAGE_KEY = 'revtec_cart_v1';
-export const FREE_SHIPPING_THRESHOLD = 199;
-export const STANDARD_SHIPPING_COST = 19.9;
+export const FREE_SHIPPING_THRESHOLD = 0;
+export const STANDARD_SHIPPING_COST = 0;
 
 interface CartContextValue {
   items: CartItem[];
@@ -103,8 +103,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     subtotal = Number(subtotal.toFixed(2));
     discountTotal = Number(discountTotal.toFixed(2));
-    const shippingCost =
-      items.length === 0 ? 0 : subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_COST;
+    const shippingCost = 0;
     const total = Number((subtotal + shippingCost).toFixed(2));
 
     return { itemCount, subtotal, discountTotal, shippingCost, total };

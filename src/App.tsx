@@ -18,6 +18,7 @@ import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { AdminSupplierQueuePage } from './pages/admin/AdminSupplierQueuePage';
 import { AdminProductsPage } from './pages/admin/AdminProductsPage';
 import { AdminTeamPage } from './pages/admin/AdminTeamPage';
+import { AdminWhatsAppPage } from './pages/admin/AdminWhatsAppPage';
 
 export function App() {
   return (
@@ -87,6 +88,14 @@ export function App() {
                     element={
                       <StaffRoute>
                         <AdminProductsPage />
+                      </StaffRoute>
+                    }
+                  />
+                  <Route
+                    path="/adm/whatsapp"
+                    element={
+                      <StaffRoute>
+                        <AdminWhatsAppPage />
                       </StaffRoute>
                     }
                   />
