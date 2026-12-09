@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   ShoppingBag,
+  XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -35,6 +36,7 @@ export function OnTheWayPage() {
   const { showToast } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
 
   const loadActiveOrders = useCallback(async () => {
     if (!user) return;
@@ -76,6 +78,25 @@ export function OnTheWayPage() {
   const handleCopyTracking = async (code: string) => {
     const ok = await copyToClipboard(code);
     if (ok) showToast(`Código de rastreio ${code} copiado!`);
+  };
+
+  const handleCancelUnpaid = async (order: Order) => {
+    if (!window.confirm(`Deseja cancelar o pedido pendente ${order.order_code}?`)) return;
+    setCancellingOrderId(order.id);
+    try {
+      const { data, error } = await supabase.functions.invoke('create-payment-checkout', {
+        body: { action: 'cancel_unpaid_order', order_id: order.id },
+      });
+      if (error || data?.error) {
+        throw new Error(data?.error || error?.message || 'Erro ao cancelar pedido.');
+      }
+      showToast(`Pedido ${order.order_code} cancelado.`);
+      await loadActiveOrders();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao cancelar pedido.', 'error');
+    } finally {
+      setCancellingOrderId(null);
+    }
   };
 
   return (
@@ -152,15 +173,29 @@ export function OnTheWayPage() {
                     </p>
                   </div>
 
-                  {order.tracking_code && (
-                    <button
-                      onClick={() => handleCopyTracking(order.tracking_code!)}
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors"
-                    >
-                      <span>Rastreio: {order.tracking_code}</span>
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {order.payment_status === 'pending' &&
+                      order.fulfillment_status === 'aguardando_pagamento' && (
+                        <button
+                          type="button"
+                          disabled={cancellingOrderId === order.id}
+                          onClick={() => handleCancelUnpaid(order)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 disabled:opacity-60 text-rose-700 text-xs font-semibold transition-colors"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          {cancellingOrderId === order.id ? 'Cancelando...' : 'Cancelar pedido pendente'}
+                        </button>
+                      )}
+                    {order.tracking_code && (
+                      <button
+                        onClick={() => handleCopyTracking(order.tracking_code!)}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors"
+                      >
+                        <span>Rastreio: {order.tracking_code}</span>
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="p-6 space-y-6">

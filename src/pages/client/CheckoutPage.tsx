@@ -54,6 +54,7 @@ export function CheckoutPage() {
   const [paymentTab, setPaymentTab] = useState<'pix' | 'card'>('pix');
   const [payerEmail, setPayerEmail] = useState(profile?.email || user?.email || '');
   const [payerCpf, setPayerCpf] = useState(profile?.cpf ? formatCpf(profile.cpf) : '');
+  const [showPayerEditor, setShowPayerEditor] = useState(false);
   const [processingPayment, setProcessingPayment] = useState(false);
   const [pixOrder, setPixOrder] = useState<{
     order_id: number;
@@ -169,6 +170,7 @@ export function CheckoutPage() {
           payment_method: 'pix',
           payer_email: payerEmail.trim(),
           payer_cpf: payerCpf,
+          device_id: window.MP_DEVICE_SESSION_ID || undefined,
         },
       });
 
@@ -323,6 +325,7 @@ export function CheckoutPage() {
                   card_form_data: cardFormData,
                   payer_email: payerEmail.trim(),
                   payer_cpf: payerCpf,
+                  device_id: window.MP_DEVICE_SESSION_ID || undefined,
                 },
               });
 
@@ -754,32 +757,59 @@ export function CheckoutPage() {
 
               {paymentTab === 'pix' ? (
                 <div className="space-y-3">
-                  <div className="grid sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        E-mail do Pagador
-                      </label>
-                      <input
-                        type="email"
-                        value={payerEmail}
-                        onChange={(e) => setPayerEmail(e.target.value)}
-                        placeholder="seu@email.com"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                      />
+                  {payerEmail.trim() && payerCpf.replace(/\D/g, '').length === 11 && !showPayerEditor ? (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                      <span className="text-slate-600 truncate">
+                        Pagador: <strong className="text-slate-900">{payerEmail}</strong> • CPF{' '}
+                        <strong className="text-slate-900">{payerCpf}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowPayerEditor(true)}
+                        className="text-indigo-600 hover:underline font-semibold shrink-0"
+                      >
+                        Alterar dados do pagador
+                      </button>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        CPF do Pagador
-                      </label>
-                      <input
-                        type="text"
-                        value={payerCpf}
-                        onChange={(e) => setPayerCpf(formatCpf(e.target.value))}
-                        placeholder="000.000.000-00"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                      />
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="grid sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            E-mail do Pagador
+                          </label>
+                          <input
+                            type="email"
+                            value={payerEmail}
+                            onChange={(e) => setPayerEmail(e.target.value)}
+                            placeholder="seu@email.com"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            CPF do Pagador
+                          </label>
+                          <input
+                            type="text"
+                            value={payerCpf}
+                            onChange={(e) => setPayerCpf(formatCpf(e.target.value))}
+                            placeholder="000.000.000-00"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                      </div>
+                      {payerEmail.trim() && payerCpf.replace(/\D/g, '').length === 11 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowPayerEditor(false)}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                        >
+                          Ocultar dados do pagador
+                        </button>
+                      )}
                     </div>
-                  </div>
+                  )}
                   <button
                     type="button"
                     onClick={handleStartPixCheckout}

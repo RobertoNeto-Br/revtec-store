@@ -41,6 +41,7 @@ export function AdminAnalyticsPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState<PeriodFilter>('30');
+  const [includeTests, setIncludeTests] = useState(false);
 
   useEffect(() => {
     const loadAnalytics = async () => {
@@ -56,12 +57,18 @@ export function AdminAnalyticsPage() {
     loadAnalytics();
   }, []);
 
+  const testOrdersCount = useMemo(
+    () => orders.filter((o) => Boolean(o.is_test)).length,
+    [orders]
+  );
+
   const filteredOrders = useMemo(() => {
-    if (period === 'all') return orders;
+    const base = includeTests ? orders : orders.filter((o) => !o.is_test);
+    if (period === 'all') return base;
     const days = Number(period);
     const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-    return orders.filter((o) => new Date(o.created_at).getTime() >= cutoff);
-  }, [orders, period]);
+    return base.filter((o) => new Date(o.created_at).getTime() >= cutoff);
+  }, [orders, period, includeTests]);
 
   const metrics = useMemo(() => {
     const paidOrders = filteredOrders.filter(
@@ -174,7 +181,7 @@ export function AdminAnalyticsPage() {
     >
       {/* Seletor de período */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {[
             { id: '7', label: '7 dias' },
             { id: '30', label: '30 dias' },
@@ -193,6 +200,17 @@ export function AdminAnalyticsPage() {
               {p.label}
             </button>
           ))}
+          {testOrdersCount > 0 && (
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeTests}
+                onChange={(e) => setIncludeTests(e.target.checked)}
+                className="rounded border-slate-300 text-indigo-600"
+              />
+              Incluir pedidos de teste ({testOrdersCount})
+            </label>
+          )}
         </div>
 
         {metrics.pendingSupplier > 0 && (

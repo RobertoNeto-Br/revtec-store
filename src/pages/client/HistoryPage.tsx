@@ -180,7 +180,7 @@ export function HistoryPage() {
                         <img
                           src={item.product_image_url}
                           alt={item.product_title}
-                          className="w-11 h-11 rounded-lg object-cover bg-slate-100"
+                          className="w-11 h-11 rounded-lg object-contain bg-white border border-slate-100 p-0.5 shrink-0"
                         />
                         <div className="min-w-0 flex-1">
                           <p className="font-medium text-slate-900 truncate">{item.product_title}</p>

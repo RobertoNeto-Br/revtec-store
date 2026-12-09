@@ -159,6 +159,7 @@ export interface Order {
   estimated_delivery_date: string | null;
   assigned_to: string | null;
   assigned_at: string | null;
+  is_test?: boolean;
   created_at: string;
   updated_at: string;
   order_items?: OrderItem[];

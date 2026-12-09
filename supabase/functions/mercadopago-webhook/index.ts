@@ -42,6 +42,42 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    const webhookSecret = Deno.env.get("MERCADOPAGO_WEBHOOK_SECRET");
+    const xSignature = req.headers.get("x-signature");
+    const xRequestId = req.headers.get("x-request-id");
+    if (webhookSecret && xSignature && xRequestId) {
+      const parts = Object.fromEntries(
+        xSignature.split(",").map((kv) => {
+          const [k, v] = kv.trim().split("=");
+          return [k, v];
+        })
+      );
+      if (parts.ts && parts.v1) {
+        const manifest = `id:${paymentId};request-id:${xRequestId};ts:${parts.ts};`;
+        const key = await crypto.subtle.importKey(
+          "raw",
+          new TextEncoder().encode(webhookSecret),
+          { name: "HMAC", hash: "SHA-256" },
+          false,
+          ["sign"]
+        );
+        const sigBuf = await crypto.subtle.sign(
+          "HMAC",
+          key,
+          new TextEncoder().encode(manifest)
+        );
+        const hex = Array.from(new Uint8Array(sigBuf))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+        if (hex !== parts.v1) {
+          return new Response(JSON.stringify({ error: "Assinatura inválida." }), {
+            status: 401,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+    }
+
     const mpResp = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
       headers: { Authorization: `Bearer ${mpAccessToken}` },
     });
@@ -85,7 +121,7 @@ Deno.serve(async (req: Request) => {
           ? "aguardando_compra_fornecedor"
           : order.fulfillment_status;
 
-      await adminClient
+      const { data: updatedRows } = await adminClient
         .from("orders")
         .update({
           payment_status: "paid",
@@ -93,13 +129,17 @@ Deno.serve(async (req: Request) => {
           payment_external_id: String(payment.id),
           fulfillment_status: nextFulfillment,
         })
-        .eq("id", order.id);
+        .eq("id", order.id)
+        .neq("payment_status", "paid")
+        .select("id");
 
-      await adminClient.from("order_status_history").insert({
-        order_id: order.id,
-        status: nextFulfillment,
-        description: "Pagamento aprovado via Mercado Pago! Seu pedido já está em preparação.",
-      });
+      if (updatedRows && updatedRows.length > 0) {
+        await adminClient.from("order_status_history").insert({
+          order_id: order.id,
+          status: nextFulfillment,
+          description: "Pagamento aprovado via Mercado Pago! Seu pedido já está em preparação.",
+        });
+      }
     } else if ((payment.status === "rejected" || payment.status === "cancelled") && order.payment_status === "pending") {
       await adminClient
         .from("orders")

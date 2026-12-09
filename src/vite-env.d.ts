@@ -17,6 +17,7 @@ interface MercadoPagoInstance {
 }
 
 interface Window {
+  MP_DEVICE_SESSION_ID?: string;
   MercadoPago?: new (
     publicKey: string,
     options?: { locale?: string }

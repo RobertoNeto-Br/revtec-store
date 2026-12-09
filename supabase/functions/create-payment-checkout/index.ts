@@ -118,19 +118,23 @@ Deno.serve(async (req: Request) => {
                 ? "aguardando_compra_fornecedor"
                 : order.fulfillment_status;
 
-            await adminClient
+            const { data: updatedRows } = await adminClient
               .from("orders")
               .update({
                 payment_status: "paid",
                 fulfillment_status: nextFulfillment,
               })
-              .eq("id", order.id);
+              .eq("id", order.id)
+              .neq("payment_status", "paid")
+              .select("id");
 
-            await adminClient.from("order_status_history").insert({
-              order_id: order.id,
-              status: nextFulfillment,
-              description: "Pagamento aprovado via Mercado Pago! Seu pedido já está em preparação.",
-            });
+            if (updatedRows && updatedRows.length > 0) {
+              await adminClient.from("order_status_history").insert({
+                order_id: order.id,
+                status: nextFulfillment,
+                description: "Pagamento aprovado via Mercado Pago! Seu pedido já está em preparação.",
+              });
+            }
 
             return new Response(
               JSON.stringify({ status: "approved", paid: true, order_code: order.order_code }),
@@ -150,6 +154,63 @@ Deno.serve(async (req: Request) => {
 
       return new Response(
         JSON.stringify({ status: "pending", paid: false, order_code: order.order_code }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // =======================================================================
+    // AÇÃO 1.5: Cancelar pedido pendente (Pix não pago)
+    // =======================================================================
+    if (body?.action === "cancel_unpaid_order") {
+      const orderId = Number(body?.order_id);
+      if (!Number.isFinite(orderId) || orderId <= 0) {
+        return new Response(JSON.stringify({ error: "Pedido inválido." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: order, error: ordErr } = await adminClient
+        .from("orders")
+        .select("id, order_code, user_id, payment_status, fulfillment_status")
+        .eq("id", orderId)
+        .eq("user_id", user.id)
+        .single();
+
+      if (ordErr || !order) {
+        return new Response(JSON.stringify({ error: "Pedido não encontrado." }), {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      if (order.payment_status !== "pending" || order.fulfillment_status !== "aguardando_pagamento") {
+        return new Response(
+          JSON.stringify({ error: "Apenas pedidos aguardando pagamento podem ser cancelados aqui." }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const { data: cancelledRows } = await adminClient
+        .from("orders")
+        .update({
+          fulfillment_status: "cancelado",
+          payment_status: "failed",
+        })
+        .eq("id", order.id)
+        .eq("payment_status", "pending")
+        .select("id");
+
+      if (cancelledRows && cancelledRows.length > 0) {
+        await adminClient.from("order_status_history").insert({
+          order_id: order.id,
+          status: "cancelado",
+          description: "Pedido cancelado pelo cliente antes do pagamento.",
+        });
+      }
+
+      return new Response(
+        JSON.stringify({ success: true, order_code: order.order_code }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -386,6 +447,39 @@ Deno.serve(async (req: Request) => {
     const cpfDigits = String(
       body?.payer_cpf || cardData?.payer?.identification?.number || profile?.cpf || ""
     ).replace(/\D/g, "");
+    const deviceId =
+      typeof body?.device_id === "string" && body.device_id.trim()
+        ? body.device_id.trim()
+        : null;
+
+    const additionalInfo = {
+      items: preparedItems.map((it) => ({
+        id: String(it.product_id),
+        title: it.product_title.slice(0, 250),
+        description: it.product_title.slice(0, 250),
+        category_id: "others",
+        quantity: it.quantity,
+        unit_price: it.unit_sale_price,
+      })),
+      payer: {
+        first_name: firstName,
+        last_name: lastName,
+        address: {
+          zip_code: String(address.zip_code || "").replace(/\D/g, ""),
+          street_name: address.street,
+          street_number: address.number,
+        },
+      },
+      shipments: {
+        receiver_address: {
+          zip_code: String(address.zip_code || "").replace(/\D/g, ""),
+          street_name: address.street,
+          street_number: address.number,
+          city_name: address.city,
+          state_name: address.state,
+        },
+      },
+    };
 
     // =======================================================================
     // PIX TRANSPARENTE (QR CODE + COPIA E COLA)
@@ -397,6 +491,7 @@ Deno.serve(async (req: Request) => {
         payment_method_id: "pix",
         external_reference: String(order.id),
         notification_url: `${supabaseUrl}/functions/v1/mercadopago-webhook`,
+        additional_info: additionalInfo,
         payer: {
           email: payerEmail,
           first_name: firstName,
@@ -413,6 +508,7 @@ Deno.serve(async (req: Request) => {
           Authorization: `Bearer ${mpAccessToken}`,
           "Content-Type": "application/json",
           "X-Idempotency-Key": crypto.randomUUID(),
+          ...(deviceId ? { "X-meli-session-id": deviceId } : {}),
         },
         body: JSON.stringify(pixPayload),
       });
@@ -472,6 +568,7 @@ Deno.serve(async (req: Request) => {
       ...(cardData.issuer_id ? { issuer_id: Number(cardData.issuer_id) } : {}),
       external_reference: String(order.id),
       notification_url: `${supabaseUrl}/functions/v1/mercadopago-webhook`,
+      additional_info: additionalInfo,
       payer: {
         email: payerEmail,
         ...(cardData.payer?.identification?.number
@@ -493,6 +590,7 @@ Deno.serve(async (req: Request) => {
         Authorization: `Bearer ${mpAccessToken}`,
         "Content-Type": "application/json",
         "X-Idempotency-Key": crypto.randomUUID(),
+        ...(deviceId ? { "X-meli-session-id": deviceId } : {}),
       },
       body: JSON.stringify(cardPayload),
     });

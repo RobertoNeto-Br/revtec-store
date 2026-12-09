@@ -374,6 +374,7 @@ create table if not exists public.orders (
   estimated_delivery_date date,
   assigned_to uuid references public.profiles(id) on delete set null,
   assigned_at timestamptz,
+  is_test boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -382,6 +383,7 @@ create index if not exists orders_user_created_idx on public.orders (user_id, cr
 create index if not exists orders_fulfillment_idx on public.orders (fulfillment_status);
 create index if not exists orders_payment_status_idx on public.orders (payment_status);
 create index if not exists orders_assigned_to_idx on public.orders (assigned_to);
+create index if not exists orders_is_test_idx on public.orders (is_test);
 
 alter table public.orders enable row level security;
 

@@ -14,6 +14,10 @@ import {
   UserX,
   ArrowRight,
   Truck,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  FlaskConical,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { useAuth } from '../../contexts/AuthContext';
@@ -35,7 +39,7 @@ import type {
   SupplierPurchaseStatus,
 } from '../../types/database';
 
-type QueueFilter = 'pendentes' | 'comprados' | 'transito' | 'todos';
+type QueueFilter = 'pendentes' | 'comprados' | 'transito' | 'entregues' | 'todos';
 
 interface PurchaseDraft {
   supplier_order_number: string;
@@ -60,6 +64,8 @@ export function AdminSupplierQueuePage() {
   const [staffMap, setStaffMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<QueueFilter>('pendentes');
+  const [search, setSearch] = useState('');
+  const [expandedOrders, setExpandedOrders] = useState<Record<number, boolean>>({});
   const [savingOrderId, setSavingOrderId] = useState<number | null>(null);
   const [claimingOrderId, setClaimingOrderId] = useState<number | null>(null);
 
@@ -152,24 +158,36 @@ export function AdminSupplierQueuePage() {
       transito: orders.filter((o) =>
         ['em_transito', 'saiu_para_entrega'].includes(o.fulfillment_status)
       ).length,
+      entregues: orders.filter((o) => o.fulfillment_status === 'entregue').length,
       todos: orders.length,
     };
   }, [orders]);
 
   const filteredOrders = useMemo(() => {
+    let base = orders;
     if (filter === 'pendentes') {
-      return orders.filter((o) => o.fulfillment_status === 'aguardando_compra_fornecedor');
-    }
-    if (filter === 'comprados') {
-      return orders.filter((o) => o.fulfillment_status === 'comprado_fornecedor');
-    }
-    if (filter === 'transito') {
-      return orders.filter((o) =>
+      base = orders.filter((o) => o.fulfillment_status === 'aguardando_compra_fornecedor');
+    } else if (filter === 'comprados') {
+      base = orders.filter((o) => o.fulfillment_status === 'comprado_fornecedor');
+    } else if (filter === 'transito') {
+      base = orders.filter((o) =>
         ['em_transito', 'saiu_para_entrega'].includes(o.fulfillment_status)
       );
+    } else if (filter === 'entregues') {
+      base = orders.filter((o) => o.fulfillment_status === 'entregue');
     }
-    return orders;
-  }, [orders, filter]);
+
+    const q = search.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((o) => {
+      const codeMatch = o.order_code.toLowerCase().includes(q);
+      const nameMatch = (o.shipping_address.recipient_name || '').toLowerCase().includes(q);
+      const itemMatch = (o.order_items ?? []).some((it) =>
+        it.product_title.toLowerCase().includes(q)
+      );
+      return codeMatch || nameMatch || itemMatch;
+    });
+  }, [orders, filter, search]);
 
   const handleCopy = async (text: string, label: string) => {
     const ok = await copyToClipboard(text);
@@ -223,6 +241,24 @@ export function AdminSupplierQueuePage() {
       return;
     }
     showToast(`Pedido ${order.order_code} liberado para a fila.`);
+    await loadOrders();
+  };
+
+  const handleToggleTestOrder = async (order: Order) => {
+    const nextVal = !order.is_test;
+    const { error } = await supabase
+      .from('orders')
+      .update({ is_test: nextVal })
+      .eq('id', order.id);
+    if (error) {
+      showToast('Erro ao atualizar marcação de teste: ' + error.message, 'error');
+      return;
+    }
+    showToast(
+      nextVal
+        ? `Pedido ${order.order_code} marcado como TESTE (oculto dos gráficos financeiros).`
+        : `Pedido ${order.order_code} restaurado como pedido real.`
+    );
     await loadOrders();
   };
 
@@ -332,26 +368,40 @@ export function AdminSupplierQueuePage() {
       title="Compras no Fornecedor"
       subtitle="Receba os pedidos pagos, copie o endereço do cliente com 1 clique, compre no site oficial e informe o rastreio."
     >
-      {/* Filtros */}
-      <div className="flex flex-wrap gap-2">
-        {[
-          { id: 'pendentes', label: `Pendentes de Compra (${counts.pendentes})` },
-          { id: 'comprados', label: `Comprados (${counts.comprados})` },
-          { id: 'transito', label: `Em Trânsito (${counts.transito})` },
-          { id: 'todos', label: `Todos os Pagos (${counts.todos})` },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setFilter(tab.id as QueueFilter)}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-              filter === tab.id
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Filtros e Busca */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: 'pendentes', label: `Pendentes de Compra (${counts.pendentes})` },
+            { id: 'comprados', label: `Comprados (${counts.comprados})` },
+            { id: 'transito', label: `Em Trânsito (${counts.transito})` },
+            { id: 'entregues', label: `Entregues (${counts.entregues})` },
+            { id: 'todos', label: `Todos os Pagos (${counts.todos})` },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setFilter(tab.id as QueueFilter)}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                filter === tab.id
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full lg:w-72">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar código, cliente ou produto..."
+            className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+          />
+        </div>
       </div>
 
       {loading ? (
@@ -379,6 +429,62 @@ export function AdminSupplierQueuePage() {
             const isMine = Boolean(order.assigned_to && order.assigned_to === user?.id);
             const isClaimedByOther = Boolean(order.assigned_to && order.assigned_to !== user?.id);
             const assignedName = order.assigned_to ? staffMap[order.assigned_to] || 'Equipe' : null;
+            const isFinished =
+              order.fulfillment_status === 'entregue' ||
+              order.fulfillment_status === 'cancelado';
+            const isExpanded = !isFinished || Boolean(expandedOrders[order.id]);
+
+            if (isFinished && !isExpanded) {
+              return (
+                <div
+                  key={order.id}
+                  className="bg-white rounded-2xl border border-slate-200 px-5 py-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2.5 flex-wrap text-xs">
+                    <span className="font-display font-bold text-sm text-slate-900">
+                      {order.order_code}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full font-bold border ${statusInfo.badgeClass}`}
+                    >
+                      {statusInfo.adminLabel}
+                    </span>
+                    {order.is_test && (
+                      <span className="px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                        TESTE
+                      </span>
+                    )}
+                    <span className="text-slate-500">
+                      {addr.recipient_name} • {order.order_items?.length ?? 1} item(ns) •{' '}
+                      <strong className="text-slate-800">{formatBRL(order.total_amount)}</strong>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTestOrder(order)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold"
+                      >
+                        <FlaskConical className="w-3.5 h-3.5" />
+                        {order.is_test ? 'Pedido Real' : 'Marcar como Teste'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedOrders((prev) => ({ ...prev, [order.id]: true }))
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" />
+                      Expandir detalhes
+                    </button>
+                  </div>
+                </div>
+              );
+            }
 
             return (
               <div
@@ -398,21 +504,28 @@ export function AdminSupplierQueuePage() {
                       <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${payInfo.badgeClass}`}>
                         Pagamento: {payInfo.label}
                       </span>
-                      {assignedName ? (
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                            isMine
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                              : 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
-                          }`}
-                        >
-                          <UserCheck className="w-3.5 h-3.5" />
-                          Em atendimento por {isMine ? 'você' : assignedName}
+                      {order.is_test && (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-400 text-slate-950">
+                          TESTE
                         </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
-                          Livre na fila
-                        </span>
+                      )}
+                      {!isFinished && (
+                        assignedName ? (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                              isMine
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                                : 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                            }`}
+                          >
+                            <UserCheck className="w-3.5 h-3.5" />
+                            Em atendimento por {isMine ? 'você' : assignedName}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                            Livre na fila
+                          </span>
+                        )
                       )}
                     </div>
                     <p className="text-xs text-slate-300 mt-1">
@@ -421,8 +534,30 @@ export function AdminSupplierQueuePage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {!order.assigned_to && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTestOrder(order)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+                      >
+                        <FlaskConical className="w-3.5 h-3.5" />
+                        {order.is_test ? 'Remover marca Teste' : 'Marcar como Teste'}
+                      </button>
+                    )}
+                    {isFinished && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedOrders((prev) => ({ ...prev, [order.id]: false }))
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+                      >
+                        <ChevronUp className="w-3.5 h-3.5" />
+                        Recolher
+                      </button>
+                    )}
+                    {!isFinished && !order.assigned_to && (
                       <button
                         type="button"
                         onClick={() => handleClaimOrder(order)}
@@ -433,7 +568,7 @@ export function AdminSupplierQueuePage() {
                         Assumir Pedido
                       </button>
                     )}
-                    {isMine && (
+                    {!isFinished && isMine && (
                       <button
                         type="button"
                         onClick={() => handleReleaseOrder(order)}
@@ -444,7 +579,7 @@ export function AdminSupplierQueuePage() {
                         Liberar Pedido
                       </button>
                     )}
-                    {isClaimedByOther && (
+                    {!isFinished && isClaimedByOther && (
                       <>
                         <button
                           type="button"
