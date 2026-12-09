@@ -30,10 +30,10 @@ type PeriodFilter = '7' | '30' | '90' | 'all';
 
 const STATUS_COLORS: Record<string, string> = {
   aguardando_compra_fornecedor: '#f97316',
-  comprado_fornecedor: '#6366f1',
+  comprado_fornecedor: '#0284c7',
   em_transito: '#0ea5e9',
-  saiu_para_entrega: '#8b5cf6',
-  entregue: '#10b981',
+  saiu_para_entrega: '#06b6d4',
+  entregue: '#00c86a',
   cancelado: '#f43f5e',
 };
 
@@ -311,15 +311,15 @@ export function AdminAnalyticsPage() {
                         type="monotone"
                         dataKey="faturamento"
                         name="Faturamento"
-                        stroke="#4f46e5"
-                        fill="#e0e7ff"
+                        stroke="#0284c7"
+                        fill="#cffafe"
                         strokeWidth={2}
                       />
                       <Area
                         type="monotone"
                         dataKey="lucro"
                         name="Lucro"
-                        stroke="#10b981"
+                        stroke="#00c86a"
                         fill="#d1fae5"
                         strokeWidth={2}
                       />
@@ -349,7 +349,7 @@ export function AdminAnalyticsPage() {
                         {metrics.statusFunnel.map((entry) => (
                           <Cell
                             key={entry.key}
-                            fill={STATUS_COLORS[entry.key] || '#6366f1'}
+                            fill={STATUS_COLORS[entry.key] || '#0284c7'}
                           />
                         ))}
                       </Bar>

@@ -1,5 +1,37 @@
 @import "tailwindcss";
 
+@theme {
+  /* Azul Ciano / Elétrico da seta inferior da logo RevTec */
+  --color-indigo-50: #ecfeff;
+  --color-indigo-100: #cffafe;
+  --color-indigo-200: #a5f3fc;
+  --color-indigo-300: #67e8f9;
+  --color-indigo-400: #22d3ee;
+  --color-indigo-500: #0ea5e9;
+  --color-indigo-600: #0284c7;
+  --color-indigo-700: #0369a1;
+  --color-indigo-800: #075985;
+  --color-indigo-900: #0c4a6e;
+  --color-indigo-950: #0b1936;
+
+  /* Verde Menta / Turquesa da seta superior e do "Rev" */
+  --color-violet-50: #ecfdf5;
+  --color-violet-100: #d1fae5;
+  --color-violet-200: #a7f3d0;
+  --color-violet-500: #00d68f;
+  --color-violet-600: #00b87a;
+  --color-violet-700: #059669;
+  --color-violet-900: #064e3b;
+
+  --color-emerald-400: #00e676;
+  --color-emerald-500: #00c86a;
+  --color-emerald-600: #00a859;
+
+  /* Azul Marinho Profundo do "Tec" */
+  --color-slate-900: #0b1936;
+  --color-slate-950: #071024;
+}
+
 @layer base {
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;

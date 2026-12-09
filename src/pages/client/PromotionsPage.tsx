@@ -41,7 +41,7 @@ export function PromotionsPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      <div className="rounded-3xl bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 text-white p-6 sm:p-9 shadow-md">
+      <div className="rounded-3xl bg-gradient-to-r from-[#0B1936] via-[#0284C7] to-[#00C86A] text-white p-6 sm:p-9 shadow-md">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider bg-white/20 w-fit px-3 py-1 rounded-full">
           <Flame className="w-4 h-4" />
           Ofertas por tempo limitado
@@ -49,14 +49,14 @@ export function PromotionsPage() {
         <h1 className="mt-3 font-display font-extrabold text-3xl sm:text-4xl">
           Promoções RevTec
         </h1>
-        <p className="mt-2 text-sm sm:text-base text-rose-50 max-w-2xl">
+        <p className="mt-2 text-sm sm:text-base text-cyan-50 max-w-2xl">
           Produtos com descontos especiais aplicados automaticamente no carrinho. Aproveite antes que o estoque acabe!
         </p>
       </div>
 
       {loading ? (
         <div className="py-20 flex justify-center">
-          <Loader2 className="w-7 h-7 animate-spin text-rose-600" />
+          <Loader2 className="w-7 h-7 animate-spin text-indigo-600" />
         </div>
       ) : products.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">

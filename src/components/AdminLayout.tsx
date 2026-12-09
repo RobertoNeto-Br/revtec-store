@@ -9,7 +9,6 @@ import {
   Truck,
   History,
   User,
-  ShieldCheck,
   ArrowLeft,
   Users,
   QrCode,
@@ -64,9 +63,11 @@ export function AdminLayout({
         {/* Sidebar ADM */}
         <aside className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs lg:sticky lg:top-20 space-y-5">
           <div className="flex items-center gap-2.5 px-2 pb-3 border-b border-slate-100">
-            <div className="w-9 h-9 rounded-xl bg-slate-900 text-emerald-400 flex items-center justify-center">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
+            <img
+              src="/logo-icon.png"
+              alt="RevTec"
+              className="w-9 h-9 rounded-xl bg-slate-900 p-1 object-contain shrink-0"
+            />
             <div>
               <p className="font-display font-bold text-sm text-slate-900">
                 {isAdmin ? 'Painel ADM' : 'Painel de Operação'}

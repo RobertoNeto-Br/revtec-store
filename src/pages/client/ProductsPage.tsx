@@ -88,36 +88,46 @@ export function ProductsPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-violet-900 text-white p-6 sm:p-10 shadow-md">
-        <div className="max-w-2xl relative z-10">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 text-indigo-100 backdrop-blur-xs">
-            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            Curadoria Oficial RevTec
-          </span>
-          <h1 className="mt-3 font-display font-extrabold text-3xl sm:text-4xl leading-tight">
-            Tecnologia selecionada com entrega direto no seu endereço
-          </h1>
-          <p className="mt-2.5 text-sm sm:text-base text-indigo-100/90">
-            Compre com segurança, pague via Pix ou Cartão e acompanhe cada etapa do seu pedido em tempo real na aba A Caminho.
-          </p>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Link
-              to="/promocoes"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition-colors"
-            >
-              <Tag className="w-4 h-4" />
-              Ver Promoções
-            </Link>
-            <div className="flex items-center gap-4 text-xs text-indigo-200">
-              <span className="inline-flex items-center gap-1.5">
-                <Truck className="w-4 h-4 text-emerald-400" />
-                Frete grátis em todo o site
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                Pagamento Protegido
-              </span>
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1936] via-[#0C4A6E] to-[#065F46] text-white p-6 sm:p-10 shadow-md">
+        <div className="flex items-center justify-between gap-6 relative z-10">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 text-cyan-100 backdrop-blur-xs">
+              <Sparkles className="w-3.5 h-3.5 text-[#00E676]" />
+              Curadoria Oficial RevTec
+            </span>
+            <h1 className="mt-3 font-display font-extrabold text-3xl sm:text-4xl leading-tight">
+              Tecnologia selecionada com entrega direto no seu endereço
+            </h1>
+            <p className="mt-2.5 text-sm sm:text-base text-cyan-100/90">
+              Compre com segurança, pague via Pix ou Cartão e acompanhe cada etapa do seu pedido em tempo real na aba A Caminho.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Link
+                to="/promocoes"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#00E676] to-[#06B6D4] hover:brightness-105 text-[#0B1936] font-extrabold text-sm transition-all"
+              >
+                <Tag className="w-4 h-4" />
+                Ver Promoções
+              </Link>
+              <div className="flex items-center gap-4 text-xs text-cyan-100">
+                <span className="inline-flex items-center gap-1.5">
+                  <Truck className="w-4 h-4 text-[#00E676]" />
+                  Frete grátis em todo o site
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-[#00E676]" />
+                  Pagamento Protegido
+                </span>
+              </div>
             </div>
+          </div>
+
+          <div className="hidden md:flex items-center justify-center shrink-0">
+            <img
+              src="/logo-icon.png"
+              alt="RevTec"
+              className="w-32 h-32 object-contain drop-shadow-[0_0_24px_rgba(0,230,118,0.35)]"
+            />
           </div>
         </div>
       </div>

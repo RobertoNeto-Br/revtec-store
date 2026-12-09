@@ -11,7 +11,6 @@ import {
   Menu,
   X,
   ShoppingCart,
-  Zap,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
@@ -66,12 +65,17 @@ export function Navbar() {
         <div className="flex items-center justify-between h-16 gap-4">
           {/* Logo */}
           <Link to="/produtos" className="flex items-center gap-2.5 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-sm">
-              <Zap className="w-5 h-5" />
-            </div>
+            <img
+              src="/logo-icon.png"
+              alt="RevTec"
+              className="w-10 h-10 object-contain shrink-0"
+            />
             <div>
-              <span className="font-display font-extrabold text-xl tracking-tight text-slate-900">
-                Rev<span className="text-indigo-600">Tec</span>
+              <span className="font-display font-extrabold text-xl tracking-tight">
+                <span className="bg-gradient-to-r from-[#00E676] via-[#06D6A0] to-[#06B6D4] bg-clip-text text-transparent">
+                  Rev
+                </span>
+                <span className="text-[#0B1936]">Tec</span>
               </span>
               <span className="hidden sm:block text-[10px] font-medium uppercase tracking-wider text-slate-400 -mt-1">
                 revtec.online

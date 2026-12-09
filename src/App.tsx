@@ -114,9 +114,12 @@ export function App() {
 
               <footer className="border-t border-slate-200 bg-white mt-12">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-                  <p>
-                    <strong className="text-slate-800">RevTec</strong> (revtec.online) — Plataforma
-                    de Revenda e Tecnologia
+                  <p className="flex items-center gap-2">
+                    <img src="/logo-icon.png" alt="RevTec" className="w-6 h-6 object-contain" />
+                    <span>
+                      <strong className="text-slate-900">RevTec</strong> (revtec.online) — Plataforma
+                      de Revenda e Tecnologia
+                    </span>
                   </p>
                   <p>Pagamentos processados via Mercado Pago • Rastreamento em tempo real</p>
                 </div>
