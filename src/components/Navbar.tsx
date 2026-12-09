@@ -60,7 +60,11 @@ export function Navbar() {
   const firstName = profile?.full_name?.trim().split(' ')[0] || 'Minha Conta';
 
   return (
-    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200">
+    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-lg border-b border-slate-200">
+      <div className="bg-[#0B1936] text-cyan-100 text-[11px] font-medium py-1.5 px-4 text-center flex items-center justify-center gap-2">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#00E676] animate-pulse shrink-0" />
+        <span>Frete Grátis em todo o site • Pix com aprovação na hora • Rastreio em tempo real</span>
+      </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-4">
           {/* Logo */}

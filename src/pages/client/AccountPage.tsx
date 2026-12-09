@@ -149,9 +149,7 @@ export function AccountPage() {
       return;
     }
     showToast('Bem-vindo de volta!');
-    if (redirectTarget) {
-      navigate(redirectTarget, { replace: true });
-    }
+    navigate(redirectTarget || '/produtos', { replace: true });
   };
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
@@ -200,9 +198,7 @@ export function AccountPage() {
       showToast('Cadastro criado! Confirme seu e-mail para entrar.', 'info');
     } else {
       showToast('Conta e endereço cadastrados com sucesso!');
-      if (redirectTarget) {
-        navigate(redirectTarget, { replace: true });
-      }
+      navigate(redirectTarget || '/produtos', { replace: true });
     }
   };
 

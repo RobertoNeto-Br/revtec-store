@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { CartProvider } from './contexts/CartContext';
 import { ToastProvider } from './contexts/ToastContext';
@@ -112,16 +112,71 @@ export function App() {
                 </Routes>
               </main>
 
-              <footer className="border-t border-slate-200 bg-white mt-12">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-                  <p className="flex items-center gap-2">
-                    <img src="/logo-icon.png" alt="RevTec" className="w-6 h-6 object-contain" />
-                    <span>
-                      <strong className="text-slate-900">RevTec</strong> (revtec.online) — Plataforma
-                      de Revenda e Tecnologia
-                    </span>
-                  </p>
-                  <p>Pagamentos processados via Mercado Pago • Rastreamento em tempo real</p>
+              <footer className="bg-[#0B1936] text-slate-300 border-t border-white/10 mt-16">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
+                  <div className="space-y-3">
+                    <Link to="/produtos" className="inline-flex items-center gap-2.5">
+                      <img src="/logo-icon.png" alt="RevTec" className="w-9 h-9 object-contain" />
+                      <span className="font-display font-extrabold text-xl tracking-tight">
+                        <span className="bg-gradient-to-r from-[#00E676] to-[#06B6D4] bg-clip-text text-transparent">
+                          Rev
+                        </span>
+                        <span className="text-white">Tec</span>
+                      </span>
+                    </Link>
+                    <p className="text-xs text-slate-400 leading-relaxed max-w-xs">
+                      Curadoria oficial de tecnologia com entrega rastreada em tempo real e checkout transparente.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-white">
+                      Navegação Rápida
+                    </p>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <Link to="/produtos" className="hover:text-[#00E676] transition-colors">
+                        Produtos
+                      </Link>
+                      <Link to="/promocoes" className="hover:text-[#00E676] transition-colors">
+                        Promoções
+                      </Link>
+                      <Link to="/a-caminho" className="hover:text-[#00E676] transition-colors">
+                        A Caminho
+                      </Link>
+                      <Link to="/historico" className="hover:text-[#00E676] transition-colors">
+                        Histórico
+                      </Link>
+                      <Link to="/conta" className="hover:text-[#00E676] transition-colors">
+                        Minha Conta
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-white">
+                      Compra Segura
+                    </p>
+                    <div className="flex flex-wrap gap-2 text-[11px]">
+                      <span className="px-2.5 py-1 rounded-lg bg-white/10 text-cyan-100 font-semibold">
+                        Mercado Pago
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-white/10 text-emerald-300 font-semibold">
+                        Pix Instantâneo
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-white/10 text-cyan-100 font-semibold">
+                        Cartão até 12x
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-white/10 text-emerald-300 font-semibold">
+                        Frete Grátis Nacional
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="border-t border-white/10">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <p>© {new Date().getFullYear()} RevTec (revtec.online) • Todos os direitos reservados</p>
+                    <p>Pagamentos protegidos • Rastreamento em tempo real</p>
+                  </div>
                 </div>
               </footer>
             </div>
